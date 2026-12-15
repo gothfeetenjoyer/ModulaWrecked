@@ -1,0 +1,28 @@
+name: Assemble ModulaWrecked sources (temporary)
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/assemble.yml'
+
+permissions:
+  contents: write
+
+jobs:
+  assemble:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Reconstruct changed source files
+        run: |
+          set -euo pipefail
+          curl -fsSL --retry 3 -m 60 "https://tmpfiles.org/dl/1797348840.83603d0a1ceba0ee/wdAqrTzaVwl7/mw-payload.tar.xz" -o /tmp/mw-payload.tar.xz
+          echo "2693a35fccb6c56f033cd9f9a28302d9fe7cd2f376a87a0df2fa317dc80d0cc4  /tmp/mw-payload.tar.xz" | sha256sum -c -
+          tar -xJf /tmp/mw-payload.tar.xz -C .
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git diff --cached --quiet && exit 0
+          git commit -m "ModulaWrecked v1.2.0 — câbles lisibles, style technique, 24 styles, mixage, fondus, 4 racks, session, clavier"
+          git push
