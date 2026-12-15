@@ -1,0 +1,763 @@
+/* MODULAWRECKED — logique de l'interface, génération des racks, arrangeur, câbles, exports et lecture audio. */
+(() => {
+  'use strict';
+
+  const $ = (sel, root = document) => root.querySelector(sel);
+  const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
+  const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+  const pad2 = (n) => String(n).padStart(2, '0');
+  const deepCopy = (obj) => JSON.parse(JSON.stringify(obj));
+  const fmtSec = (sec) => Number(sec).toFixed(1).replace('.', ',');
+
+  // -------------------------------------------------------------------------
+  // Notes, gammes, parties
+  // -------------------------------------------------------------------------
+
+  const NOTE_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+  const APP_INTERVALS = [0, 2, 4, 5, 7, 9, 11];
+
+  function noteName(midi) {
+    const m = Math.round(midi);
+    return NOTE_NAMES[((m % 12) + 12) % 12] + (Math.floor(m / 12) - 1);
+  }
+
+  const SCALES = {
+    minor: { label: 'mineur', notes: [0, 2, 3, 5, 7, 8, 10] },
+    dorian: { label: 'dorien', notes: [0, 2, 3, 5, 7, 9, 10] },
+    phrygian: { label: 'phrygien', notes: [0, 1, 3, 5, 7, 8, 10] },
+    major: { label: 'majeur', notes: [0, 2, 4, 5, 7, 9, 11] },
+    lydian: { label: 'lydien', notes: [0, 2, 4, 6, 7, 9, 11] },
+  };
+
+  const KEY_ROOTS = [36, 38, 39, 41, 43, 45, 46, 47];
+
+  const PARTS = [
+    {
+      id: 'kick', num: '01', name: 'KICK', type: 'DRUM / VCO', desc: 'Grosse caisse.',
+      knobs: [
+        { key: 'tune', label: 'TUNE', hint: 'Accord de la grosse caisse : plus haut, plus tendu.' },
+        { key: 'decay', label: 'DECAY', hint: 'Longueur de la traîne du kick.' },
+        { key: 'click', label: 'CLICK', hint: 'Niveau du clic d’attaque.' },
+        { key: 'drive', label: 'DRIVE', hint: 'Saturation de la grosse caisse.' },
+      ],
+    },
+    {
+      id: 'clap', num: '02', name: 'CLAP', type: 'DRUM / NOISE', desc: 'Clap ou caisse claire.',
+      knobs: [
+        { key: 'body', label: 'BODY', hint: 'Part du corps grave, entre clap sec et caisse claire.' },
+        { key: 'decay', label: 'DECAY', hint: 'Longueur de la queue du clap.' },
+        { key: 'tone', label: 'TONE', hint: 'Couleur du bruit filtré.' },
+        { key: 'noise', label: 'NOISE', hint: 'Niveau du souffle.' },
+      ],
+    },
+    {
+      id: 'hat', num: '03', name: 'HAT', type: 'DRUM / METAL', desc: 'Charley métallique.',
+      knobs: [
+        { key: 'tune', label: 'TUNE', hint: 'Accord des partiels métalliques.' },
+        { key: 'decay', label: 'DECAY', hint: 'Longueur du charley, fermé ou ouvert.' },
+        { key: 'tone', label: 'TONE', hint: 'Brillance du filtre.' },
+        { key: 'metal', label: 'METAL', hint: 'Dosage entre bruit et métal.' },
+      ],
+    },
+    {
+      id: 'bass', num: '04', name: 'BASS', type: 'VCO / VCF', desc: 'Basse analogique.',
+      knobs: [
+        { key: 'cutoff', label: 'CUTOFF', hint: 'Fréquence de coupure du filtre.' },
+        { key: 'res', label: 'RESO', hint: 'Résonance du filtre.' },
+        { key: 'env', label: 'ENV MOD', hint: 'Profondeur de l’enveloppe sur le filtre.' },
+        { key: 'decay', label: 'DECAY', hint: 'Longueur de la note et du filtre.' },
+      ],
+    },
+    {
+      id: 'lead', num: '05', name: 'LEAD', type: 'VCO / VCF', desc: 'Arpège ou note solo.',
+      knobs: [
+        { key: 'cutoff', label: 'CUTOFF', hint: 'Fréquence de coupure du filtre.' },
+        { key: 'res', label: 'RESO', hint: 'Résonance du filtre.' },
+        { key: 'env', label: 'ENV MOD', hint: 'Profondeur de l’enveloppe sur le filtre.' },
+        { key: 'decay', label: 'DECAY', hint: 'Longueur de la note et du filtre.' },
+      ],
+    },
+    {
+      id: 'pad', num: '06', name: 'PAD', type: 'CHORD / VCF', desc: 'Accord en nappe.',
+      knobs: [
+        { key: 'cutoff', label: 'CUTOFF', hint: 'Fréquence de coupure de la nappe.' },
+        { key: 'attack', label: 'ATTACK', hint: 'Temps de montée de la nappe.' },
+        { key: 'release', label: 'RELEASE', hint: 'Temps d’extinction de la nappe.' },
+        { key: 'detune', label: 'DETUNE', hint: 'Désaccord entre les oscillateurs.' },
+      ],
+    },
+  ];
+
+  const PART_INDEX = Object.fromEntries(PARTS.map((p, i) => [p.id, i]));
+  const PART_NAMES = PARTS.map((p) => p.name);
+
+  // Câbles : [sortie, entrée]. Chaque entrée a un effet réel dans le moteur.
+  const CABLE_FX = {
+    kick: 'HACHE',
+    clap: 'HACHE',
+    hat: 'HACHE',
+    bass: 'FILTRE + BAISSE',
+    lead: 'FILTRE + BAISSE',
+    pad: 'POMPE',
+  };
+  const CABLE_PAIRS = [
+    [0, 5], [0, 3], [0, 4], [0, 2], [2, 4], [2, 3], [2, 5],
+    [1, 2], [1, 4], [1, 3], [3, 4], [3, 2], [4, 5], [5, 2], [5, 4],
+  ];
+
+  const STYLES = [
+    {
+      id: 'techno', label: 'TECHNO', bpm: [126, 138], swing: 0.0, modes: ['minor', 'phrygian'],
+      bassWave: 0, leadWave: 1, kick: 'four', clap: 'back2', hat: 'off8', bass: 'roll16', lead: 'stab', pad: 'drone',
+      fx: { drive: 0.34, delay: 0.16, space: 0.14 },
+      tone: { bassCut: 0.44, bassRes: 0.6, bassEnv: 0.58, bassDecay: 0.4, kickDecay: 0.45, padAttack: 0.55, padRelease: 0.55 },
+    },
+    {
+      id: 'acid', label: 'ACID', bpm: [124, 136], swing: 0.0, modes: ['phrygian', 'minor'],
+      bassWave: 0, leadWave: 1, kick: 'acid', clap: 'back24', hat: 'acid', bass: 'acid16', lead: 'stabRare', pad: 'none',
+      fx: { drive: 0.46, delay: 0.24, space: 0.1 },
+      tone: { bassCut: 0.4, bassRes: 0.84, bassEnv: 0.74, bassDecay: 0.36, kickDecay: 0.4, kickDrive: 0.4, leadCut: 0.6, leadRes: 0.55, leadEnv: 0.6, leadDecay: 0.32, hatDecay: 0.3 },
+    },
+    {
+      id: 'electro', label: 'ELECTRO', bpm: [122, 134], swing: 0.12, modes: ['minor', 'dorian'],
+      bassWave: 1, leadWave: 1, kick: 'electro', clap: 'electro', hat: 'electro', bass: 'funk16', lead: 'arp', pad: 'none',
+      fx: { drive: 0.36, delay: 0.2, space: 0.12 },
+      tone: { kickDecay: 0.34, kickTune: 0.5, clapBody: 0.45, clapTone: 0.5, hatMetal: 0.55, bassCut: 0.5, bassRes: 0.55, bassEnv: 0.62, bassDecay: 0.32, leadCut: 0.5, leadRes: 0.3, leadEnv: 0.56, leadDecay: 0.3 },
+    },
+    {
+      id: 'house', label: 'HOUSE', bpm: [120, 128], swing: 0.18, modes: ['dorian', 'minor'],
+      bassWave: 0, leadWave: 0, kick: 'house', clap: 'back24', hat: 'houseOff', bass: 'houseOff', lead: 'stab', pad: 'chord',
+      fx: { drive: 0.25, delay: 0.18, space: 0.2 },
+      tone: { kickDecay: 0.48, clapBody: 0.25, clapNoise: 0.85, hatMetal: 0.6, hatDecay: 0.4, bassCut: 0.4, bassRes: 0.45, bassEnv: 0.48, bassDecay: 0.34, leadCut: 0.5, leadEnv: 0.45, leadDecay: 0.35, padCut: 0.48, padAttack: 0.35 },
+    },
+    {
+      id: 'breaks', label: 'BREAKS', bpm: [132, 146], swing: 0.08, modes: ['minor', 'dorian'],
+      bassWave: 1, leadWave: 0, kick: 'breaks', clap: 'breaks', hat: 'busy16', bass: 'breaks', lead: 'arp', pad: 'none',
+      fx: { drive: 0.38, delay: 0.14, space: 0.14 },
+      tone: { kickDecay: 0.32, kickTune: 0.42, kickClick: 0.55, clapBody: 0.55, clapDecay: 0.3, clapNoise: 0.9, hatDecay: 0.28, bassCut: 0.42, bassRes: 0.5, bassEnv: 0.62, bassDecay: 0.3, leadCut: 0.52, leadRes: 0.3, leadEnv: 0.55, leadDecay: 0.32 },
+    },
+    {
+      id: 'dub', label: 'DUB', bpm: [70, 84], swing: 0.24, modes: ['dorian', 'minor'],
+      bassWave: 2, leadWave: 1, kick: 'dub', clap: 'dub', hat: 'dub', bass: 'dub', lead: 'skank', pad: 'chord',
+      fx: { drive: 0.3, delay: 0.48, space: 0.38 },
+      tone: { kickTune: 0.35, kickDecay: 0.55, kickClick: 0.25, clapBody: 0.35, clapDecay: 0.4, clapTone: 0.45, clapNoise: 0.7, hatDecay: 0.42, hatTone: 0.48, bassCut: 0.34, bassRes: 0.6, bassEnv: 0.52, bassDecay: 0.46, leadCut: 0.44, leadRes: 0.42, leadEnv: 0.48, leadDecay: 0.4, padCut: 0.36, padAttack: 0.5, padRelease: 0.62 },
+    },
+    {
+      id: 'ambient', label: 'AMBIENT', bpm: [64, 82], swing: 0.0, modes: ['lydian', 'major', 'dorian'],
+      bassWave: 2, leadWave: 2, kick: 'soft', clap: 'none', hat: 'sparse', bass: 'drone', lead: 'sparse', pad: 'chords',
+      fx: { drive: 0.08, delay: 0.38, space: 0.52 },
+      tone: { kickTune: 0.35, kickDecay: 0.6, kickClick: 0.15, kickDrive: 0.12, hatDecay: 0.5, hatTone: 0.5, bassCut: 0.3, bassRes: 0.25, bassEnv: 0.35, bassDecay: 0.5, leadCut: 0.55, leadRes: 0.2, leadEnv: 0.4, leadDecay: 0.55, padCut: 0.5, padAttack: 0.62, padRelease: 0.68, padDetune: 0.58 },
+    },
+    {
+      id: 'idm', label: 'IDM', bpm: [108, 140], swing: 0.0, modes: ['minor', 'phrygian', 'dorian'],
+      bassWave: 0, leadWave: 1, kick: 'glitch', clap: 'glitch', hat: 'glitch', bass: 'glitch', lead: 'glitchArp', pad: 'none',
+      fx: { drive: 0.3, delay: 0.3, space: 0.22 },
+      tone: { kickDecay: 0.3, kickTune: 0.55, clapDecay: 0.25, clapTone: 0.7, hatDecay: 0.25, hatTone: 0.75, bassCut: 0.45, bassRes: 0.7, bassEnv: 0.68, bassDecay: 0.3, leadCut: 0.58, leadRes: 0.5, leadEnv: 0.62, leadDecay: 0.28 },
+    },
+    {
+      id: 'trance', label: 'TRANCE', bpm: [134, 144], swing: 0.0, modes: ['minor', 'dorian'],
+      bassWave: 0, leadWave: 0, kick: 'trance', clap: 'back24', hat: 'tranceOff', bass: 'rollOff', lead: 'tranceArp', pad: 'chord',
+      fx: { drive: 0.3, delay: 0.26, space: 0.22 },
+      tone: { kickDecay: 0.44, clapBody: 0.3, hatMetal: 0.7, hatDecay: 0.42, bassCut: 0.48, bassRes: 0.5, bassEnv: 0.55, bassDecay: 0.3, leadCut: 0.6, leadRes: 0.3, leadEnv: 0.58, leadDecay: 0.35, padCut: 0.54, padAttack: 0.3 },
+    },
+    {
+      id: 'industrial', label: 'INDUSTRIAL', bpm: [118, 134], swing: 0.04, modes: ['phrygian', 'minor'],
+      bassWave: 1, leadWave: 1, kick: 'industrial', clap: 'industrial', hat: 'industrial', bass: 'industrial', lead: 'stabDark', pad: 'drone',
+      fx: { drive: 0.58, delay: 0.16, space: 0.24 },
+      tone: { kickTune: 0.38, kickDecay: 0.35, kickClick: 0.72, kickDrive: 0.6, clapBody: 0.5, clapDecay: 0.38, clapTone: 0.4, clapNoise: 0.95, hatTune: 0.42, hatDecay: 0.3, hatTone: 0.45, hatMetal: 0.8, bassCut: 0.42, bassRes: 0.72, bassEnv: 0.62, bassDecay: 0.32, leadCut: 0.44, leadRes: 0.6, leadEnv: 0.52, leadDecay: 0.36, padCut: 0.3, padAttack: 0.6, padRelease: 0.6, padDetune: 0.65 },
+    },
+    {
+      id: 'garage', label: 'GARAGE', bpm: [128, 138], swing: 0.26, modes: ['minor', 'dorian'],
+      bassWave: 1, leadWave: 1, kick: 'garage', clap: 'garage', hat: 'garage', bass: 'garage', lead: 'stab', pad: 'chord',
+      fx: { drive: 0.25, delay: 0.16, space: 0.15 },
+      tone: { kickDecay: 0.34, kickTune: 0.5, clapBody: 0.4, clapTone: 0.6, hatMetal: 0.62, hatDecay: 0.3, hatTone: 0.65, bassCut: 0.44, bassRes: 0.55, bassEnv: 0.58, bassDecay: 0.3, leadCut: 0.52, leadRes: 0.35, leadEnv: 0.5, leadDecay: 0.32, padCut: 0.45, padAttack: 0.38, padRelease: 0.45 },
+    },
+    {
+      id: 'downtempo', label: 'DOWNTEMPO', bpm: [84, 100], swing: 0.2, modes: ['dorian', 'minor'],
+      bassWave: 2, leadWave: 0, kick: 'downtempo', clap: 'downtempo', hat: 'downtempo', bass: 'dub', lead: 'arpSlow', pad: 'chord',
+      fx: { drive: 0.22, delay: 0.32, space: 0.3 },
+      tone: { kickTune: 0.38, kickDecay: 0.5, kickClick: 0.28, clapBody: 0.35, clapDecay: 0.38, clapTone: 0.5, hatDecay: 0.36, hatTone: 0.52, hatMetal: 0.55, bassCut: 0.36, bassRes: 0.5, bassEnv: 0.5, bassDecay: 0.44, leadCut: 0.46, leadRes: 0.3, leadEnv: 0.46, leadDecay: 0.42, padCut: 0.42, padAttack: 0.48, padRelease: 0.58 },
+    },
+  ];
+
+  const BASE_TONE = {
+    kickTune: 0.46, kickDecay: 0.42, kickClick: 0.4, kickDrive: 0.3,
+    clapBody: 0.25, clapDecay: 0.34, clapTone: 0.55, clapNoise: 0.8,
+    hatTune: 0.5, hatDecay: 0.34, hatTone: 0.6, hatMetal: 0.64,
+    bassCut: 0.44, bassRes: 0.55, bassEnv: 0.55, bassDecay: 0.38,
+    leadCut: 0.52, leadRes: 0.32, leadEnv: 0.5, leadDecay: 0.36,
+    padCut: 0.45, padAttack: 0.45, padRelease: 0.52, padDetune: 0.5,
+  };
+
+  const TONE_KEYS = {
+    kick: { tune: 'kickTune', decay: 'kickDecay', click: 'kickClick', drive: 'kickDrive' },
+    clap: { body: 'clapBody', decay: 'clapDecay', tone: 'clapTone', noise: 'clapNoise' },
+    hat: { tune: 'hatTune', decay: 'hatDecay', tone: 'hatTone', metal: 'hatMetal' },
+    bass: { cutoff: 'bassCut', res: 'bassRes', env: 'bassEnv', decay: 'bassDecay' },
+    lead: { cutoff: 'leadCut', res: 'leadRes', env: 'leadEnv', decay: 'leadDecay' },
+    pad: { cutoff: 'padCut', attack: 'padAttack', release: 'padRelease', detune: 'padDetune' },
+  };
+
+  const BASS_GATE = { roll16: 0.62, rollOff: 0.62, acid16: 0.82, funk16: 0.6, houseOff: 0.56, breaks: 0.8, dub: 2.0, industrial: 0.8, garage: 0.56, drone: 7.8, glitch: 0.56 };
+  const LEAD_GATE = { arp: 0.55, tranceArp: 0.5, arpSlow: 1.05, skank: 0.52, stab: 0.68, stabRare: 0.58, stabDark: 0.64, sparse: 2.7, glitchArp: 0.45 };
+
+  // -------------------------------------------------------------------------
+  // Hasard déterministe et petites aides musicales
+  // -------------------------------------------------------------------------
+
+  function mulberry32(a) {
+    let t = a >>> 0;
+    return function () {
+      t = (t + 0x6d2b79f5) >>> 0;
+      let x = t;
+      x = Math.imul(x ^ (x >>> 15), x | 1);
+      x ^= x + Math.imul(x ^ (x >>> 7), x | 61);
+      return ((x ^ (x >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  function pick(arr, rng) {
+    return arr[Math.min(arr.length - 1, Math.floor(rng() * arr.length))];
+  }
+
+  function shuffle(arr, rng) {
+    for (let i = arr.length - 1; i > 0; i--) {
+      const j = Math.floor(rng() * (i + 1));
+      [arr[i], arr[j]] = [arr[j], arr[i]];
+    }
+    return arr;
+  }
+
+  function newSeed() {
+    let s = 0;
+    for (let i = 0; i < 4; i++) {
+      s = (Math.imul(s ^ Math.floor(Math.random() * 0xffffffff), 0x9e3779b1) + 0x7f4a7c15) >>> 0;
+    }
+    return (s ^ (Date.now() & 0xffffffff)) >>> 0 || 1;
+  }
+
+  function seedHex(seed) {
+    return '#' + (seed >>> 0).toString(16).toUpperCase().padStart(8, '0');
+  }
+
+  function scaleStep(scale, deg) {
+    const n = scale.length;
+    return scale[((deg % n) + n) % n] + 12 * Math.floor(deg / n);
+  }
+
+  function chordAt(scale, degree, size = 4) {
+    const root = scaleStep(scale, degree);
+    const chord = [];
+    for (let i = 0; i < size; i++) chord.push(scaleStep(scale, degree + 2 * i) - root);
+    return chord;
+  }
+
+  function chordQuality(chord) {
+    const s = new Set(chord.map((n) => ((n % 12) + 12) % 12));
+    if (s.has(3) && s.has(6) && s.has(10)) return 'm7b5';
+    if (s.has(3) && s.has(7) && s.has(10)) return 'm7';
+    if (s.has(4) && s.has(7) && s.has(11)) return 'M7';
+    if (s.has(4) && s.has(7) && s.has(10)) return '7';
+    if (s.has(3) && s.has(6)) return 'dim';
+    if (s.has(3) && s.has(7)) return 'm';
+    if (s.has(5) && s.has(7)) return 'sus4';
+    if (s.has(4) && s.has(7)) return '';
+    return '';
+  }
+
+  function chordLabel(chord, rootMidi) {
+    const root = noteName(rootMidi + chord[0]).replace(/\d+/g, '');
+    return root + chordQuality(chord);
+  }
+
+  function getStyle(id) {
+    return STYLES.find((s) => s.id === id) || STYLES[0];
+  }
+
+  // -------------------------------------------------------------------------
+  // Générateurs de motifs (16 pas)
+  // -------------------------------------------------------------------------
+
+  function blankSteps() {
+    return Array.from({ length: 16 }, () => ({
+      on: false, note: 0, accent: false, slide: false, open: false,
+    }));
+  }
+
+  function genKick(kind, rng) {
+    const s = blankSteps();
+    const P = (i, acc = false) => {
+      const k = ((i % 16) + 16) % 16;
+      s[k].on = true;
+      if (acc) s[k].accent = true;
+    };
+    switch (kind) {
+      case 'acid':
+        [0, 4, 8, 12].forEach((i) => P(i, i === 0));
+        if (rng() < 0.25) P(14);
+        break;
+      case 'house':
+        [0, 4, 8, 12].forEach((i) => P(i, i === 0 || i === 8));
+        if (rng() < 0.3) P(14);
+        break;
+      case 'trance':
+        [0, 4, 8, 12].forEach((i) => P(i, true));
+        break;
+      case 'electro':
+        [0, 4, 8, 12].forEach((i) => P(i, i === 0));
+        P(pick([3, 10, 11, 14], rng));
+        if (rng() < 0.5) P(pick([6, 7, 15], rng));
+        break;
+      case 'breaks': {
+        const pats = [[0, 2, 7, 8, 10], [0, 2, 5, 8, 10, 14], [0, 3, 6, 8, 11, 14], [0, 2, 6, 8, 10, 13]];
+        pick(pats, rng).forEach((i) => P(i, i === 0 || i === 8));
+        break;
+      }
+      case 'dub': {
+        const pats = [[0, 4, 8, 12], [0, 3, 8, 11], [0, 6, 8, 14], [0, 4, 10, 12]];
+        pick(pats, rng).forEach((i, k) => P(i, k === 0));
+        break;
+      }
+      case 'soft':
+        pick([[0, 8], [0, 10], [0, 6, 12]], rng).forEach((i) => P(i, i === 0));
+        break;
+      case 'glitch':
+        P(0, true);
+        P(8, true);
+        for (let i = 1; i < 16; i++) if (i !== 8 && rng() < 0.15) P(i);
+        if (rng() < 0.55) P(pick([3, 6, 10, 11, 14, 15], rng), true);
+        break;
+      case 'industrial':
+        [0, 4, 8, 12].forEach((i) => P(i, true));
+        if (rng() < 0.55) P(pick([3, 7, 10, 11, 15], rng));
+        break;
+      case 'garage':
+        pick([[0, 4, 8, 12], [0, 3, 8, 11], [0, 2, 8, 10], [0, 4, 8, 10, 14]], rng).forEach((i, k) => P(i, k === 0));
+        break;
+      case 'downtempo':
+        pick([[0, 7, 10], [0, 3, 10], [0, 4, 10], [0, 6, 11]], rng).forEach((i, k) => P(i, k === 0));
+        break;
+      default:
+        [0, 4, 8, 12].forEach((i) => P(i, i === 0 || i === 8));
+    }
+    if (!s.some((x) => x.on)) P(0, true);
+    return s;
+  }
+
+  function genClap(kind, rng) {
+    const s = blankSteps();
+    const P = (i, acc = false) => {
+      const k = ((i % 16) + 16) % 16;
+      s[k].on = true;
+      if (acc) s[k].accent = true;
+    };
+    switch (kind) {
+      case 'none':
+        return s;
+      case 'back2':
+        P(4, true);
+        P(12, true);
+        break;
+      case 'back24':
+        P(4, true);
+        P(12, true);
+        if (rng() < 0.35) P(pick([7, 9, 15], rng));
+        break;
+      case 'electro':
+        P(4, true);
+        P(12, true);
+        P(15);
+        if (rng() < 0.45) P(7);
+        break;
+      case 'breaks':
+        P(4, true);
+        P(12, true);
+        if (rng() < 0.8) P(rng() < 0.5 ? 7 : 9);
+        if (rng() < 0.6) P(15);
+        break;
+      case 'dub':
+        if (rng() < 0.5) {
+          P(4, true);
+          P(12, true);
+        } else {
+          P(8, true);
+        }
+        if (rng() < 0.4) P(15);
+        break;
+      case 'industrial':
+        P(4, true);
+        P(12, true);
+        if (rng() < 0.65) P(pick([7, 10, 15], rng), true);
+        break;
+      case 'garage':
+        P(4, true);
+        P(12, true);
+        if (rng() < 0.75) P(pick([7, 9, 11, 14, 15], rng));
+        if (rng() < 0.35) P(pick([2, 10], rng));
+        break;
+      case 'downtempo':
+        P(4, true);
+        P(12, true);
+        if (rng() < 0.35) P(15);
+        break;
+      case 'glitch':
+        P(4, true);
+        P(12, true);
+        for (const i of [5, 7, 9, 10, 13, 14, 15]) if (rng() < 0.28) P(i);
+        break;
+      default:
+        P(4, true);
+        P(12, true);
+    }
+    return s;
+  }
+
+  function genHat(kind, rng) {
+    const s = blankSteps();
+    const H = (i, acc = false, open = false) => {
+      const k = ((i % 16) + 16) % 16;
+      s[k].on = true;
+      s[k].open = !!open;
+      if (acc) s[k].accent = true;
+    };
+    switch (kind) {
+      case 'off8':
+      case 'acid':
+        [2, 6, 10, 14].forEach((i) => H(i, true, true));
+        for (const i of [1, 3, 5, 7, 9, 11, 13, 15]) if (rng() < 0.42) H(i, false, false);
+        break;
+      case 'houseOff':
+        [2, 6, 10, 14].forEach((i) => H(i, true, true));
+        for (const i of [0, 3, 5, 7, 9, 11, 13, 15]) if (rng() < 0.35) H(i, false, false);
+        if (rng() < 0.5) H(15, true, false);
+        break;
+      case 'tranceOff':
+        [2, 6, 10, 14].forEach((i) => H(i, true, true));
+        [0, 4, 8, 12].forEach((i) => H(i, false, false));
+        for (const i of [1, 3, 5, 7, 9, 11, 13, 15]) if (rng() < 0.55) H(i, false, false);
+        break;
+      case 'electro':
+        [0, 2, 3, 6, 8, 10, 11, 14].forEach((i) => H(i, i === 2 || i === 10, false));
+        if (rng() < 0.6) H(14, true, true);
+        for (const i of [1, 4, 5, 7, 9, 12, 13, 15]) if (rng() < 0.3) H(i, false, false);
+        break;
+      case 'busy16':
+        for (let i = 0; i < 16; i++) H(i, i % 4 === 2, false);
+        if (rng() < 0.7) H(14, true, true);
+        break;
+      case 'dub':
+        for (const i of [2, 6, 10, 14]) if (rng() < 0.38) H(i, true, false);
+        if (rng() < 0.5) H(10, true, true);
+        if (rng() < 0.5) H(14, true, true);
+        break;
+      case 'sparse':
+        pick([[2, 10], [6, 14], [2, 6, 10, 14]], rng).forEach((i) => {
+          if (rng() < 0.65) H(i, false, false);
+        });
+        if (rng() < 0.4) H(pick([6, 14], rng), true, true);
+        break;
+      case 'glitch':
+        for (const i of [0, 1, 2, 3, 5, 6, 7, 8, 9, 10, 11, 13, 14, 15]) if (rng() < 0.35) H(i, false, false);
+        if (rng() < 0.5) H(pick([6, 14, 15], rng), true, true);
+        break;
+      case 'industrial':
+        for (let i = 0; i < 16; i++) H(i, i % 4 === 2 || rng() < 0.15, false);
+        if (rng() < 0.4) H(pick([6, 14], rng), true, true);
+        break;
+      case 'garage':
+        for (const i of [1, 3, 5, 7, 9, 11, 13, 15]) if (rng() < 0.8) H(i, false, false);
+        for (const i of [2, 6, 10, 14]) if (rng() < 0.5) H(i, true, true);
+        if (rng() < 0.5) H(pick([0, 4, 8, 12], rng), false, false);
+        break;
+      case 'downtempo':
+        for (const i of [2, 6, 10, 14]) if (rng() < 0.6) H(i, false, false);
+        if (rng() < 0.55) H(pick([6, 14], rng), true, true);
+        for (const i of [5, 9, 13]) if (rng() < 0.25) H(i, false, false);
+        break;
+      default:
+        [2, 6, 10, 14].forEach((i) => H(i, true, true));
+    }
+    if (!s.some((x) => x.on)) H(2, true, true);
+    return s;
+  }
+
+  function genBass(kind, rng, scale) {
+    const s = blankSteps();
+    const S = (i, deg, opts = {}) => {
+      const k = ((i % 16) + 16) % 16;
+      s[k].on = true;
+      s[k].note = scaleStep(scale, deg);
+      s[k].accent = !!opts.accent;
+      s[k].slide = !!opts.slide;
+      return s[k];
+    };
+    const R = () => pick([0, 0, 0, 4, 6, 7, 2], rng);
+    const F = () => pick([0, 1, 2, 3, 4, 5, 6, 7], rng);
+
+    switch (kind) {
+      case 'roll16': {
+        const offs = [2, 3, 6, 7, 10, 11, 14, 15];
+        offs.forEach((i, k) => {
+          const deg = k % 4 === 0 ? 0 : (rng() < 0.3 ? R() : 0);
+          S(i, deg, { accent: k % 4 === 0 || rng() < 0.16, slide: k % 4 === 3 && rng() < 0.3 });
+        });
+        if (rng() < 0.35) S(0, 0, { accent: true });
+        break;
+      }
+      case 'rollOff':
+        [[2, 3], [6, 7], [10, 11], [14, 15]].forEach(([a, b], k) => {
+          S(a, 0, { accent: true });
+          S(b, k === 2 ? 4 : 0, { slide: rng() < 0.3 });
+        });
+        if (rng() < 0.5) S(0, 0, {});
+        break;
+      case 'acid16':
+        for (let i = 0; i < 16; i++) {
+          const p = i === 0 ? 1 : (i % 4 === 0 ? 0.85 : (i % 2 === 0 ? 0.62 : 0.73));
+          if (rng() < p) {
+            const deg = (i === 0 || i % 4 === 0)
+              ? (rng() < 0.25 ? 7 : 0)
+              : pick([0, 0, 0, 1, 2, 3, 4, 5, 6, 7, 8], rng);
+            S(i, deg, { accent: rng() < 0.34 || (i % 4 === 0 && rng() < 0.35), slide: i > 0 && rng() < 0.2 });
+          }
+        }
+        if (!s[0].on) S(0, 0, { accent: true });
+        break;
+      case 'funk16':
+        [0, 3, 6, 8, 11, 14].forEach((i, k) => S(i, k % 2 === 0 ? 0 : R(), {
+          accent: k === 0 || k === 3, slide: k === 2 || rng() < 0.12,
+        }));
+        for (const i of [1, 2, 5, 7, 9, 10, 13, 15]) if (rng() < 0.25) S(i, F(), { slide: rng() < 0.15 });
+        break;
+      case 'houseOff':
+        [2, 6, 10, 14].forEach((i, k) => S(i, k === 2 ? R() : 0, { accent: true }));
+        for (const i of [3, 7, 11, 15]) if (rng() < 0.3) S(i, F(), {});
+        if (rng() < 0.3) S(0, 0, {});
+        break;
+      case 'breaks':
+        [0, 2, 5, 8, 10, 13].forEach((i, k) => S(i, k === 2 || k === 5 ? R() : 0, {
+          accent: k === 0 || k === 3 || k === 5, slide: k === 2 || k === 4,
+        }));
+        break;
+      case 'dub': {
+        const pats = [[0, 3, 6, 10, 11], [0, 3, 6, 8, 11, 14], [0, 6, 10, 14], [0, 2, 6, 10, 14, 15]];
+        pick(pats, rng).forEach((i, k) => S(i, k === 0 ? 0 : (rng() < 0.45 ? R() : 0), {
+          accent: k === 0 || rng() < 0.2, slide: rng() < 0.24,
+        }));
+        break;
+      }
+      case 'industrial':
+        for (let i = 0; i < 16; i++) {
+          if (i % 2 === 1 && rng() < 0.28) continue;
+          S(i, i === 0 ? 0 : (rng() < 0.16 ? pick([1, 6, 7], rng) : 0), {
+            accent: i % 4 === 0 || rng() < 0.2, slide: i > 0 && i % 8 === 7 && rng() < 0.45,
+          });
+        }
+        break;
+      case 'garage': {
+        const pats = [[0, 3, 6, 8, 11, 14], [0, 2, 5, 8, 10, 13], [0, 3, 7, 10, 12, 15], [0, 4, 6, 8, 11, 14]];
+        pick(pats, rng).forEach((i, k) => S(i, k % 3 === 0 ? 0 : (rng() < 0.5 ? R() : F()), {
+          accent: k === 0 || k === 3, slide: rng() < 0.22,
+        }));
+        break;
+      }
+      case 'drone':
+        S(0, 0, {});
+        S(8, rng() < 0.5 ? 0 : 4, { slide: true });
+        if (rng() < 0.7) S(14, 0, {});
+        break;
+      case 'glitch':
+        for (let i = 0; i < 16; i++) {
+          if (rng() < (i % 4 === 0 ? 0.55 : 0.22)) S(i, rng() < 0.55 ? 0 : F(), { accent: rng() < 0.35, slide: rng() < 0.25 });
+        }
+        if (!s[0].on) S(0, 0, { accent: true });
+        break;
+      default:
+        [0, 4, 8, 12].forEach((i) => S(i, 0, {}));
+    }
+    if (!s.some((x) => x.on)) S(0, 0, { accent: true });
+    return s;
+  }
+
+  function genLead(kind, rng, scale) {
+    const s = blankSteps();
+    const S = (i, deg, opts = {}) => {
+      const k = ((i % 16) + 16) % 16;
+      s[k].on = true;
+      s[k].note = scaleStep(scale, deg);
+      s[k].accent = !!opts.accent;
+      s[k].slide = !!opts.slide;
+      return s[k];
+    };
+    switch (kind) {
+      case 'arp': {
+        const motifs = [
+          [0, 2, 4, 2, 4, 6, 4, 2, 0, 2, 4, 7, 4, 2, 0, 2],
+          [0, 4, 2, 4, 6, 4, 2, 4, 0, 4, 7, 4, 7, 4, 2, 0],
+          [0, 2, 4, 7, 4, 2, 0, 2, 2, 4, 6, 9, 6, 4, 2, 0],
+        ];
+        const motif = pick(motifs, rng);
+        for (let i = 0; i < 16; i++) {
+          if (rng() < (i % 4 === 0 ? 0.8 : 0.6)) S(i, motif[i], { accent: i % 8 === 0, slide: rng() < 0.08 });
+        }
+        if (!s.some((x) => x.on)) S(0, 0, { accent: true });
+        break;
+      }
+      case 'tranceArp': {
+        const motif = [0, 4, 2, 4, 7, 4, 6, 4, 0, 4, 2, 4, 9, 7, 4, 2];
+        for (let i = 0; i < 16; i++) S(i, motif[i], { accent: i % 4 === 0 });
+        if (rng() < 0.5) s[15].on = false;
+        break;
+      }
+      case 'arpSlow': {
+        const motif = [0, 2, 4, 6, 7, 6, 4, 2];
+        for (let i = 0; i < 16; i += 2) {
+          if (rng() < 0.85) S(i, motif[(i / 2) % 8], { accent: i % 8 === 0, slide: rng() < 0.08 });
+        }
+        if (rng() < 0.35) S(pick([3, 7, 11, 15], rng), pick([2, 4, 7], rng), {});
+        break;
+      }
+      case 'skank':
+        [2, 6, 10, 14].forEach((i, k) => S(i, k % 2 === 0 ? pick([2, 4], rng) : pick([0, 2, 4], rng), { accent: k === 0 || k === 2 }));
+        break;
+      case 'stab': {
+        const pats = [[6, 14], [2, 10, 14], [3, 7, 11, 14], [6, 11, 14], [2, 7, 10, 15]];
+        pick(pats, rng).forEach((i, k) => S(i, pick([0, 2, 4, 7, 9], rng), { accent: k === 0 }));
+        break;
+      }
+      case 'stabRare':
+        for (const i of [3, 6, 10, 14]) {
+          if (rng() < 0.62) S(i, pick([7, 9, 11, 12], rng), { accent: rng() < 0.5, slide: rng() < 0.2 });
+        }
+        if (!s.some((x) => x.on)) S(10, 7, {});
+        break;
+      case 'stabDark': {
+        const pats = [[3, 6, 11, 14], [2, 7, 10, 15], [0, 3, 10], [6, 11]];
+        pick(pats, rng).forEach((i, k) => S(i, pick([0, 1, 4, 6, 8, 11], rng), { accent: k === 0, slide: rng() < 0.1 }));
+        break;
+      }
+      case 'sparse': {
+        const pats = [[0, 6, 12], [0, 4, 10], [0, 5, 11], [2, 9, 14]];
+        pick(pats, rng).forEach((i, k) => S(i, pick([0, 2, 4, 6, 8], rng), { accent: k === 0 }));
+        break;
+      }
+      case 'glitchArp':
+        for (let i = 0; i < 16; i++) {
+          if (rng() < (i % 4 === 0 ? 0.5 : 0.3)) S(i, pick([0, 1, 2, 4, 6, 7, 9, 11, 13], rng), { accent: rng() < 0.3, slide: rng() < 0.15 });
+        }
+        if (!s.some((x) => x.on)) S(0, 0, {});
+        break;
+      default:
+        [2, 6, 10, 14].forEach((i) => S(i, 0, {}));
+    }
+    if (!s.some((x) => x.on)) S(0, 0, {});
+    return s;
+  }
+
+  function genPad(kind, rng, scale) {
+    const steps = blankSteps();
+    if (kind === 'none') return { steps, active: false, gate: 7.6 };
+    const put = (i, chord) => {
+      steps[i].on = true;
+      steps[i].chord = chord;
+    };
+    if (kind === 'drone') {
+      put(0, chordAt(scale, 0, 4));
+      if (rng() < 0.5) put(8, chordAt(scale, pick([3, 4, 5], rng), 4));
+      return { steps, active: true, gate: 7.6 };
+    }
+    if (kind === 'sparse') {
+      put(0, chordAt(scale, 0, 4));
+      put(8, chordAt(scale, pick([3, 4, 5], rng), 4));
+      put(13, chordAt(scale, 0, 3));
+      return { steps, active: true, gate: 6.4 };
+    }
+    put(0, chordAt(scale, 0, 4));
+    put(8, chordAt(scale, pick([3, 4, 5, 2, 6], rng), 4));
+    if (rng() < 0.25) put(14, chordAt(scale, pick([0, 4], rng), 3));
+    return { steps, active: true, gate: 7.6 };
+  }
+
+  function defaultPadChord(stepIdx) {
+    const scale = SCALES[state.scaleName].notes;
+    if (stepIdx < 8) return chordAt(scale, 0, 4);
+    const deg = [3, 4, 5][Math.floor((stepIdx - 8) / 3) % 3];
+    return chordAt(scale, deg, 4);
+  }
+
+  function makeCables(rng, patterns) {
+    const active = (id) => !!(patterns[id] && patterns[id].active);
+    const pool = CABLE_PAIRS.filter(([a, b]) => active(PARTS[a].id) && active(PARTS[b].id));
+    shuffle(pool, rng);
+    const want = clamp(2 + Math.floor(rng() * 3), 2, Math.max(2, Math.min(4, pool.length)));
+    const chosen = pool.slice(0, Math.min(want, pool.length));
+    // Un câble vers la nappe ou la basse rend le patch immédiatement audible.
+    const must = pool.find(([a, b]) => (b === 5 || b === 3) && !chosen.some(([x, y]) => x === a && y === b));
+    if (must && chosen.length) chosen[chosen.length - 1] = must;
+    return chosen.sort((a, b) => a[1] - b[1] || a[0] - b[0]);
+  }
+
+  function makeArrangement(patterns, rng, style) {
+    const on = (id) => {
+      const pat = patterns[id];
+      return !!(pat && pat.active && pat.steps.some((x) => x.on || (Array.isArray(x.chord) && x.chord.length)));
+    };
+    const base = {
+      kick: [1, 1, 1, 1, 1, 1, 1, 1],
+      clap: [0, 1, 1, 1, 1, 1, 1, 2],
+      hat: [1, 1, 1, 1, 1, 1, 2, 2],
+      bass: [1, 1, 1, 1, 2, 1, 1, 2],
+      lead: [0, 0, 1, 1, 1, 1, 2, 2],
+      pad: [1, 1, 1, 1, 1, 1, 1, 2],
+    };
+    if (style.id === 'ambient') {
+      base.kick = [1, 1, 1, 1, 1, 1, 1, 1];
+      base.clap = [0, 0, 0, 0, 0, 0, 0, 0];
+      base.hat = [1, 1, 1, 1, 1, 1, 1, 1];
+      base.bass = [1, 1, 1, 1, 1, 1, 1, 1];
+      base.pad = [1, 1, 1, 1, 1, 1, 1, 1];
+      base.lead = [0, 0, 0, 1, 1, 1, 1, 2];
+    } else if (style.id === 'dub' || style.id === 'downtempo') {
+      base.clap = [0, 0, 1, 1, 1, 1, 1, 2];
+      base.lead = [0, 1, 1, 1, 1, 1, 1, 2];
+    } else if (style.id === 'acid') {
+      base.lead = [0, 0, 1, 1, 1, 1, 1, 2];
+    }
+    const out = {};
+    for (const p of PARTS) {
+      const id = p.id;
+      if (!on(id)) {
+        out[id] = Array(8).fill(0);
+        continue;
+      }
+      const row = base[id].slice();
+      for (let i = 2; i < 7; i++) {
+        if (row[i] === 1 && rng() < 0.12) row[i] = 2;
+      }
+      if (!row.includes(2) && rng() < 0.6) row[6] = 2;
+      out[id] = row;
+    }
+    return out;
+  }
+
+  function makeAutomation(style, rng) {
+    const dark = ['ambient', 'dub', 'downtempo', 'industrial'].includes(style.id);
+    const arr = [];
+    for (let i = 0; i < 8; i++) {
+      const arc = 0.48 + 0.24 * Math.sin((Math.PI * (i + 0.5)) / 8);
+      const v = clamp(arc + (rng() * 2 - 1) * 0.13 - (dark ? 0.08 : 0), 0.12, 0.92);
+      arr.push(Math.round(v * 100) / 100);
+    }
+    return arr;
+  }
+
+  // -------------------------------------------------------------------------
+  // État, paramètres, génération et historique
+  // -------------------------------------------------------------------------
+
+  const state = {
+    styleId: 'techno', bpm: 130, bars: 8, seed: 1, keyRoot: 36, scaleName: 'minor', swing: 0,
+    parts: {}, cables: [], arrange: {}, automation: Array(8).fill(0.5),
+    fx: { drive: 0.3, delay: 0.2, space: 0.15 }, rev: 0,
+  };
+  const undoStack = [];
