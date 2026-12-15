@@ -1,0 +1,6 @@
+/target
+/_site
+/engine.wasm
+/files
+/preview-*.png
+/test-export.wav
