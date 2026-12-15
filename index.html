@@ -1,0 +1,250 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ModulaWrecked — alternative open source à Modu Rand</title>
+  <meta name="description" content="ModulaWrecked : générateur open source de racks modulaires aléatoires. Câbles actifs, arrangeur, motifs A/B, stems WAV 24 bits et export MIDI. Alternative à Modu Rand.">
+  <meta name="theme-color" content="#0d0d0c">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' fill='%230d0d0c'/%3E%3Cpath d='M12 48V16h7l13 19 13-19h7v32h-7V28L32 46 19 28v20z' fill='%23f3f1eb'/%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700&family=Archivo+Black&family=IBM+Plex+Mono:wght@400;500;600&display=swap">
+  <link rel="stylesheet" href="style.css">
+  <script src="engine.js" defer></script>
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <header class="site-head">
+    <div class="topline">
+      <div class="wrap topline-inner">
+        <span>MODULAWRECKED</span>
+        <span>ALTERNATIVE OPEN SOURCE À MODU RAND</span>
+        <span>ÉDITION 01 / 2026</span>
+        <span>RUST · WAV 24 BITS · MIDI</span>
+      </div>
+    </div>
+    <div class="wrap masthead">
+      <h1 class="wordmark"><span>MODULA</span><span>WRECKED</span></h1>
+      <div class="mast-copy">
+        <p class="eyebrow"><span>N° 01 — OPEN SOURCE</span><span>LOCAL + WEB</span></p>
+        <p class="lede">Un bouton. Un rack. Un son que vous n’aviez pas prévu.</p>
+        <div class="mast-facts" aria-label="Caractéristiques">
+          <div class="fact"><span>Moteur</span><b>RUST</b></div>
+          <div class="fact"><span>Sortie</span><b>WAV 24 BITS</b></div>
+          <div class="fact"><span>Export</span><b>STEMS · MIDI</b></div>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <section class="deck" aria-label="Transport">
+    <div class="wrap deck-inner">
+      <div class="deck-block deck-play">
+        <button id="play" class="play-btn" type="button" title="Lire / mettre en pause (Espace)">
+          <span class="play-icon" id="play-icon" aria-hidden="true">▶</span>
+          <span class="play-label" id="play-label">LIRE</span>
+          <kbd>ESPACE</kbd>
+        </button>
+        <button id="stop" class="stop-btn" type="button" title="Arrêter et revenir au début" aria-label="Arrêter et revenir au début">■</button>
+      </div>
+
+      <div class="deck-block">
+        <span class="deck-k">TEMPO</span>
+        <div class="stepper">
+          <button id="bpm-down" type="button" aria-label="Diminuer le tempo">−</button>
+          <input id="bpm-input" type="number" min="50" max="190" step="1" value="130" inputmode="numeric" aria-label="Tempo en BPM">
+          <span class="stepper-unit">BPM</span>
+          <button id="bpm-up" type="button" aria-label="Augmenter le tempo">+</button>
+        </div>
+      </div>
+
+      <div class="deck-block">
+        <span class="deck-k">MESURE</span>
+        <div class="readout"><strong id="bar-readout">01</strong><span>/ 08</span></div>
+      </div>
+
+      <div class="deck-block deck-grow">
+        <span class="deck-k">RACK</span>
+        <div class="readout readout-style"><strong id="deck-style">TECHNO</strong><span id="deck-style-num">01/12</span></div>
+      </div>
+
+      <div class="deck-block deck-status" aria-live="polite">
+        <span id="status-dot" class="status-dot" aria-hidden="true"></span>
+        <span id="status-text">PRÊT</span>
+      </div>
+    </div>
+  </section>
+
+  <section class="actions" aria-label="Actions du rack">
+    <div class="wrap actions-inner">
+      <button id="random" class="btn btn-primary" type="button" title="Générer un nouveau rack dans le style choisi (R)">
+        <span class="btn-title">ALÉATOIRE</span>
+        <span class="btn-note">NOUVEAU RACK</span>
+        <kbd>R</kbd>
+      </button>
+      <button id="variation" class="btn" type="button" title="Garder le rack et changer le rythme et quelques boutons (V)">
+        <span class="btn-title">VARIATION</span><kbd>V</kbd>
+      </button>
+      <button id="knobs" class="btn" type="button" title="Retirer les réglages des boutons, sans changer le rythme (K)">
+        <span class="btn-title">BOUTONS</span><kbd>K</kbd>
+      </button>
+      <button id="undo" class="btn" type="button" title="Revenir à l’état précédent (Z)" disabled>
+        <span class="btn-title">ANNULER</span><kbd>Z</kbd>
+      </button>
+      <span class="actions-spacer" aria-hidden="true"></span>
+      <button id="export" class="btn btn-export" type="button" title="Télécharger le mix en WAV 24 bits (Ctrl/Cmd + S)">
+        <span class="btn-title">EXPORT .WAV</span><span class="btn-arrow" aria-hidden="true">↓</span>
+      </button>
+    </div>
+  </section>
+
+  <section class="styles" aria-label="Styles musicaux">
+    <div class="wrap styles-inner">
+      <span class="styles-label">STYLE</span>
+      <div class="style-scroll" id="style-chips" role="group" aria-label="Choisir un style"></div>
+    </div>
+  </section>
+
+  <main class="wrap main" id="atelier">
+    <section class="rack-board" aria-labelledby="rack-heading">
+      <div class="board-head">
+        <h2 id="rack-heading">RACK <span class="board-seed" id="rack-seed">#000000</span></h2>
+        <div class="board-meta">
+          <span id="rack-meta">6 MODULES · CÂBLES ACTIFS · 16 PAS</span>
+          <span class="board-hint" id="board-hint">CLIQUER OUT PUIS IN POUR CÂBLER</span>
+        </div>
+      </div>
+      <div class="rack-stage" id="rack">
+        <svg id="cables" class="cables" aria-hidden="true" preserveAspectRatio="none"></svg>
+        <div class="modules" id="modules"></div>
+      </div>
+    </section>
+
+    <div class="lower">
+      <section class="panel seq-panel" aria-labelledby="seq-heading">
+        <div class="panel-head">
+          <div class="panel-title">
+            <h3 id="seq-heading">SÉQUENCEUR</h3>
+            <small>16 PAS · 4 TEMPS · 8 MESURES</small>
+          </div>
+          <div class="pat-toggle" id="pat-toggle" role="group" aria-label="Motif affiché">
+            <span class="pat-label">MOTIF</span>
+            <button type="button" class="pat-btn active" data-pattern="A" aria-pressed="true" title="Afficher et modifier le motif A">A</button>
+            <button type="button" class="pat-btn" data-pattern="B" aria-pressed="false" title="Afficher et modifier le motif B">B</button>
+          </div>
+        </div>
+        <div class="seq-scroll">
+          <div class="seq-inner" id="seq-inner"></div>
+        </div>
+        <div class="seq-help">
+          <span>CLIC : ACTIVER / COUPER</span>
+          <span>MOLETTE SUR UNE NOTE : HAUTEUR</span>
+          <span>ARRANGEUR : A → B → VIDE</span>
+          <span>M : COUPER · S : SOLO</span>
+        </div>
+      </section>
+
+      <aside class="side" aria-label="Réglages du rack">
+        <section class="panel" aria-labelledby="parts-heading">
+          <div class="panel-head">
+            <h3 id="parts-heading">PARTIES</h3>
+            <small>ACTIVER · COUPER · RELANCER</small>
+          </div>
+          <div class="part-list" id="part-list"></div>
+        </section>
+
+        <section class="panel" aria-labelledby="cables-heading">
+          <div class="panel-head">
+            <h3 id="cables-heading">CÂBLAGES</h3>
+            <small id="cables-count">0 CÂBLE</small>
+          </div>
+          <div class="cable-list" id="cable-list"></div>
+          <p class="cable-help">Cliquez une sortie <b>OUT</b> puis une entrée <b>IN</b>.<br>BASS / LEAD : le câble ouvre le filtre et baisse le volume.<br>PAD : pompe (ducking). KICK, CLAP, HAT : hache le volume.</p>
+        </section>
+
+        <section class="panel" aria-labelledby="fx-heading">
+          <div class="panel-head">
+            <h3 id="fx-heading">BUS &amp; EFFETS</h3>
+            <small>RÉGLAGE GLOBAL</small>
+          </div>
+          <div class="fx-list">
+            <div class="fx-row">
+              <label for="fx-drive">DRIVE</label>
+              <input id="fx-drive" data-fx="drive" type="range" min="0" max="100" step="1" value="30">
+              <output id="fx-drive-out" for="fx-drive">30</output>
+            </div>
+            <div class="fx-row">
+              <label for="fx-delay">DELAY</label>
+              <input id="fx-delay" data-fx="delay" type="range" min="0" max="100" step="1" value="20">
+              <output id="fx-delay-out" for="fx-delay">20</output>
+            </div>
+            <div class="fx-row">
+              <label for="fx-space">ESPACE</label>
+              <input id="fx-space" data-fx="space" type="range" min="0" max="100" step="1" value="15">
+              <output id="fx-space-out" for="fx-space">15</output>
+            </div>
+          </div>
+        </section>
+
+        <section class="panel" aria-labelledby="export-heading">
+          <div class="panel-head">
+            <h3 id="export-heading">EXPORT</h3>
+            <small>WAV 24 BITS · MIDI</small>
+          </div>
+          <div class="export-grid">
+            <button id="export-mix" class="ex-btn ex-main" type="button" title="Télécharger le mix en WAV 24 bits (Ctrl/Cmd + S)">MIX .WAV</button>
+            <button id="export-stems" class="ex-btn" type="button" title="Télécharger les 6 parties en WAV 24 bits dans un ZIP">STEMS .ZIP</button>
+            <button id="export-midi" class="ex-btn" type="button" title="Télécharger le rack en MIDI (6 pistes + filtre)">MIDI .MID</button>
+          </div>
+          <p class="export-note">MIX : 8 MESURES + QUEUE, NORMALISÉ 0,9<br>STEMS : 6 PISTES SÉPARÉES, MÊME DURÉE<br>MIDI : 6 PISTES, CLIPS A/B, AUTOMATISATION FILTRE</p>
+        </section>
+
+        <section class="panel" aria-labelledby="sheet-heading">
+          <div class="panel-head">
+            <h3 id="sheet-heading">FICHE TECHNIQUE</h3>
+            <small>MOTEUR RUST</small>
+          </div>
+          <dl class="sheet-list">
+            <div><dt>Style</dt><dd id="meta-style">TECHNO</dd></div>
+            <div><dt>Gamme</dt><dd id="meta-key">C mineur</dd></div>
+            <div><dt>Tempo</dt><dd id="meta-tempo">130 BPM</dd></div>
+            <div><dt>Signature</dt><dd id="meta-seed">#000000</dd></div>
+            <div><dt>Durée</dt><dd id="meta-duration">—</dd></div>
+            <div><dt>Rendu</dt><dd>WAV 24 BITS · 44,1 KHZ</dd></div>
+          </dl>
+        </section>
+      </aside>
+    </div>
+
+    <section class="panel arrange-panel" aria-labelledby="arrange-heading">
+      <div class="panel-head">
+        <h3 id="arrange-heading">ARRANGEUR</h3>
+        <small>8 MESURES · CLIC : A → B → VIDE · FILTRE PAR MESURE</small>
+      </div>
+      <div class="arrange-scroll">
+        <div class="arrange-inner" id="arrange-grid"></div>
+      </div>
+      <div class="arrange-help">
+        <span><b>A</b> MOTIF PRINCIPAL</span>
+        <span><b>B</b> VARIANTE (SÉQUENCEUR A/B)</span>
+        <span><b>·</b> PARTIE MUETTE SUR LA MESURE</span>
+        <span><b>FILTRE</b> BASSES, LEAD, NAPPE</span>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-foot">
+    <div class="wrap foot-inner">
+      <span>MODULAWRECKED — OPEN SOURCE · ALTERNATIVE À MODU RAND · NON AFFILIÉ</span>
+      <span>MOTEUR RUST · WAV 24 BITS · STEMS · MIDI</span>
+      <span>MIT · 2026</span>
+    </div>
+  </footer>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  <noscript>
+    <div class="noscript">ModulaWrecked a besoin de JavaScript pour fonctionner. Activez-le, puis rechargez la page.</div>
+  </noscript>
+</body>
+</html>
