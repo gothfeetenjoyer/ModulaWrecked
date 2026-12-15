@@ -178,6 +178,78 @@
       fx: { drive: 0.22, delay: 0.32, space: 0.3 },
       tone: { kickTune: 0.38, kickDecay: 0.5, kickClick: 0.28, clapBody: 0.35, clapDecay: 0.38, clapTone: 0.5, hatDecay: 0.36, hatTone: 0.52, hatMetal: 0.55, bassCut: 0.36, bassRes: 0.5, bassEnv: 0.5, bassDecay: 0.44, leadCut: 0.46, leadRes: 0.3, leadEnv: 0.46, leadDecay: 0.42, padCut: 0.42, padAttack: 0.48, padRelease: 0.58 },
     },
+    {
+      id: 'hardtechno', label: 'HARD TECHNO', bpm: [144, 158], swing: 0.0, modes: ['phrygian', 'minor'],
+      bassWave: 1, leadWave: 1, kick: 'trance', clap: 'industrial', hat: 'busy16', bass: 'roll16', lead: 'stabDark', pad: 'none',
+      fx: { drive: 0.62, delay: 0.12, space: 0.14 },
+      tone: { kickDecay: 0.34, kickTune: 0.52, kickClick: 0.65, kickDrive: 0.62, clapBody: 0.55, clapNoise: 0.92, hatMetal: 0.8, hatTone: 0.62, bassCut: 0.42, bassRes: 0.68, bassEnv: 0.68, bassDecay: 0.28, leadCut: 0.5, leadRes: 0.5, leadEnv: 0.52, leadDecay: 0.28 },
+    },
+    {
+      id: 'schranz', label: 'SCHRANZ', bpm: [148, 165], swing: 0.02, modes: ['phrygian', 'minor'],
+      bassWave: 1, leadWave: 1, kick: 'industrial', clap: 'industrial', hat: 'industrial', bass: 'industrial', lead: 'glitchArp', pad: 'none',
+      fx: { drive: 0.7, delay: 0.1, space: 0.12 },
+      tone: { kickDecay: 0.3, kickTune: 0.4, kickClick: 0.76, kickDrive: 0.68, clapBody: 0.5, clapDecay: 0.3, clapNoise: 0.95, hatMetal: 0.82, hatDecay: 0.26, bassCut: 0.4, bassRes: 0.76, bassEnv: 0.7, bassDecay: 0.26, leadCut: 0.48, leadRes: 0.62, leadEnv: 0.58, leadDecay: 0.26 },
+    },
+    {
+      id: 'psytrance', label: 'PSYTRANCE', bpm: [138, 150], swing: 0.0, modes: ['phrygian', 'dorian'],
+      bassWave: 0, leadWave: 0, kick: 'trance', clap: 'back24', hat: 'tranceOff', bass: 'rollOff', lead: 'tranceArp', pad: 'chord',
+      fx: { drive: 0.34, delay: 0.28, space: 0.24 },
+      tone: { kickDecay: 0.4, kickTune: 0.52, kickClick: 0.58, clapBody: 0.32, hatMetal: 0.72, hatDecay: 0.36, bassCut: 0.48, bassRes: 0.58, bassEnv: 0.58, bassDecay: 0.28, leadCut: 0.62, leadRes: 0.36, leadEnv: 0.62, leadDecay: 0.32, padCut: 0.56, padAttack: 0.26, padDetune: 0.56 },
+    },
+    {
+      id: 'jungle', label: 'JUNGLE', bpm: [160, 176], swing: 0.14, modes: ['minor', 'dorian'],
+      bassWave: 2, leadWave: 1, kick: 'breaks', clap: 'breaks', hat: 'busy16', bass: 'breaks', lead: 'sparse', pad: 'drone',
+      fx: { drive: 0.32, delay: 0.2, space: 0.18 },
+      tone: { kickDecay: 0.3, kickTune: 0.46, kickClick: 0.5, kickDrive: 0.38, clapBody: 0.45, clapDecay: 0.28, clapNoise: 0.98, hatDecay: 0.22, hatTone: 0.66, hatMetal: 0.68, bassCut: 0.42, bassRes: 0.54, bassEnv: 0.58, bassDecay: 0.3, leadCut: 0.5, leadRes: 0.4, leadEnv: 0.5, leadDecay: 0.36 },
+    },
+    {
+      id: 'dnb', label: 'DRUM & BASS', bpm: [168, 180], swing: 0.08, modes: ['minor', 'phrygian'],
+      bassWave: 1, leadWave: 1, kick: 'breaks', clap: 'breaks', hat: 'busy16', bass: 'roll16', lead: 'stabRare', pad: 'drone',
+      fx: { drive: 0.4, delay: 0.18, space: 0.2 },
+      tone: { kickDecay: 0.28, kickTune: 0.48, kickClick: 0.56, kickDrive: 0.46, clapBody: 0.5, clapDecay: 0.26, clapNoise: 0.95, hatDecay: 0.2, hatTone: 0.64, bassCut: 0.44, bassRes: 0.66, bassEnv: 0.66, bassDecay: 0.28, leadCut: 0.54, leadRes: 0.44, leadEnv: 0.54, leadDecay: 0.32 },
+    },
+    {
+      id: 'footwork', label: 'FOOTWORK', bpm: [150, 165], swing: 0.1, modes: ['minor', 'phrygian'],
+      bassWave: 1, leadWave: 1, kick: 'glitch', clap: 'breaks', hat: 'busy16', bass: 'glitch', lead: 'glitchArp', pad: 'none',
+      fx: { drive: 0.36, delay: 0.22, space: 0.18 },
+      tone: { kickDecay: 0.26, kickTune: 0.56, kickClick: 0.62, kickDrive: 0.44, clapBody: 0.55, clapDecay: 0.22, clapTone: 0.66, hatDecay: 0.2, hatTone: 0.7, bassCut: 0.44, bassRes: 0.68, bassEnv: 0.64, bassDecay: 0.24, leadCut: 0.58, leadRes: 0.52, leadEnv: 0.56, leadDecay: 0.24 },
+    },
+    {
+      id: 'grime', label: 'GRIME', bpm: [134, 144], swing: 0.16, modes: ['phrygian', 'minor'],
+      bassWave: 1, leadWave: 1, kick: 'garage', clap: 'garage', hat: 'garage', bass: 'funk16', lead: 'stabRare', pad: 'none',
+      fx: { drive: 0.42, delay: 0.22, space: 0.18 },
+      tone: { kickDecay: 0.34, kickTune: 0.46, kickClick: 0.5, kickDrive: 0.46, clapBody: 0.5, clapDecay: 0.28, clapTone: 0.54, hatMetal: 0.68, hatDecay: 0.26, bassCut: 0.4, bassRes: 0.7, bassEnv: 0.62, bassDecay: 0.28, leadCut: 0.46, leadRes: 0.55, leadEnv: 0.48, leadDecay: 0.34 },
+    },
+    {
+      id: 'detroit', label: 'DETROIT', bpm: [122, 132], swing: 0.06, modes: ['dorian', 'minor'],
+      bassWave: 0, leadWave: 0, kick: 'four', clap: 'back2', hat: 'off8', bass: 'roll16', lead: 'arp', pad: 'chord',
+      fx: { drive: 0.24, delay: 0.24, space: 0.28 },
+      tone: { kickDecay: 0.4, kickTune: 0.44, clapBody: 0.3, clapTone: 0.62, hatDecay: 0.3, hatTone: 0.64, hatMetal: 0.66, bassCut: 0.4, bassRes: 0.5, bassEnv: 0.54, bassDecay: 0.36, leadCut: 0.56, leadRes: 0.35, leadEnv: 0.5, leadDecay: 0.38, padCut: 0.5, padAttack: 0.4, padRelease: 0.55, padDetune: 0.56 },
+    },
+    {
+      id: 'chicago', label: 'CHICAGO', bpm: [120, 128], swing: 0.2, modes: ['major', 'dorian'],
+      bassWave: 0, leadWave: 0, kick: 'house', clap: 'back24', hat: 'houseOff', bass: 'houseOff', lead: 'stab', pad: 'chord',
+      fx: { drive: 0.3, delay: 0.18, space: 0.22 },
+      tone: { kickDecay: 0.46, kickTune: 0.46, clapBody: 0.3, clapNoise: 0.88, hatDecay: 0.42, hatMetal: 0.62, bassCut: 0.4, bassRes: 0.5, bassEnv: 0.52, bassDecay: 0.34, leadCut: 0.54, leadRes: 0.36, leadEnv: 0.5, leadDecay: 0.38, padCut: 0.52, padAttack: 0.32, padDetune: 0.54 },
+    },
+    {
+      id: 'italo', label: 'ITALO', bpm: [112, 124], swing: 0.03, modes: ['minor', 'dorian'],
+      bassWave: 2, leadWave: 0, kick: 'four', clap: 'back2', hat: 'off8', bass: 'rollOff', lead: 'arp', pad: 'chord',
+      fx: { drive: 0.2, delay: 0.32, space: 0.3 },
+      tone: { kickDecay: 0.44, kickTune: 0.48, kickClick: 0.42, clapBody: 0.32, clapTone: 0.6, hatDecay: 0.36, hatTone: 0.64, bassCut: 0.44, bassRes: 0.44, bassEnv: 0.52, bassDecay: 0.36, leadCut: 0.58, leadRes: 0.32, leadEnv: 0.54, leadDecay: 0.38, padCut: 0.54, padAttack: 0.3, padRelease: 0.58, padDetune: 0.62 },
+    },
+    {
+      id: 'synthwave', label: 'SYNTHWAVE', bpm: [96, 112], swing: 0.04, modes: ['minor', 'dorian'],
+      bassWave: 0, leadWave: 0, kick: 'house', clap: 'back2', hat: 'off8', bass: 'rollOff', lead: 'arpSlow', pad: 'chord',
+      fx: { drive: 0.24, delay: 0.34, space: 0.36 },
+      tone: { kickDecay: 0.5, kickTune: 0.4, kickClick: 0.3, kickDrive: 0.28, clapBody: 0.32, clapDecay: 0.36, clapNoise: 0.84, hatDecay: 0.4, hatTone: 0.56, bassCut: 0.38, bassRes: 0.46, bassEnv: 0.48, bassDecay: 0.42, leadCut: 0.54, leadRes: 0.34, leadEnv: 0.5, leadDecay: 0.46, padCut: 0.5, padAttack: 0.42, padRelease: 0.64, padDetune: 0.62 },
+    },
+    {
+      id: 'ebm', label: 'EBM', bpm: [124, 136], swing: 0.0, modes: ['phrygian', 'minor'],
+      bassWave: 1, leadWave: 1, kick: 'industrial', clap: 'back2', hat: 'industrial', bass: 'industrial', lead: 'stabDark', pad: 'drone',
+      fx: { drive: 0.52, delay: 0.14, space: 0.22 },
+      tone: { kickDecay: 0.36, kickTune: 0.4, kickClick: 0.66, kickDrive: 0.56, clapBody: 0.45, clapNoise: 0.9, hatMetal: 0.76, hatTone: 0.5, bassCut: 0.4, bassRes: 0.62, bassEnv: 0.58, bassDecay: 0.32, leadCut: 0.44, leadRes: 0.48, leadEnv: 0.48, leadDecay: 0.38, padCut: 0.34, padAttack: 0.56, padRelease: 0.58, padDetune: 0.64 },
+    },
   ];
 
   const BASE_TONE = {
@@ -757,12 +829,21 @@
 
   const state = {
     styleId: 'techno', bpm: 130, bars: 8, seed: 1, keyRoot: 36, scaleName: 'minor', swing: 0,
-    parts: {}, cables: [], arrange: {}, automation: Array(8).fill(0.5),
-    fx: { drive: 0.3, delay: 0.2, space: 0.15 }, rev: 0,
+    parts: {}, cables: [], arrange: {}, automation: Array(8).fill(0.5), fades: Array(8).fill(0),
+    fx: { drive: 0.3, delay: 0.2, space: 0.15, master: 1 }, rev: 0,
   };
   const undoStack = [];
   let editPattern = 'A';
   let patchSel = null;
+  let tracePart = null;
+  let hoverCable = -1;
+  let selectedStep = null;
+  const MAX_RACKS = 4;
+  const rackSlots = Array(MAX_RACKS).fill(null);
+  let activeRack = 0;
+  let racksReady = false;
+  let saveTimer = null;
+  const STORAGE_KEY = 'modulawrecked-session-v2';
 
   function updateUndoButton() {
     if (els && els.undo) els.undo.disabled = undoStack.length === 0;
@@ -777,6 +858,158 @@
   function replaceState(next) {
     for (const key of Object.keys(state)) if (!(key in next)) delete state[key];
     Object.assign(state, deepCopy(next));
+    ensureStateShape();
+  }
+
+  function ensureStateShape() {
+    state.bars = 8;
+    state.fx = state.fx || {};
+    const fxNum = (v, d, lo, hi) => clamp(Number.isFinite(Number(v)) ? Number(v) : d, lo, hi);
+    state.fx.drive = fxNum(state.fx.drive, 0.3, 0, 1);
+    state.fx.delay = fxNum(state.fx.delay, 0.2, 0, 1);
+    state.fx.space = fxNum(state.fx.space, 0.15, 0, 1);
+    state.fx.master = fxNum(state.fx.master, 1, 0, 1);
+    state.automation = Array.from({ length: state.bars }, (_, i) => clamp(Number(state.automation?.[i] ?? 0.5), 0, 1));
+    state.fades = Array.from({ length: state.bars }, (_, i) => (Number(state.fades?.[i]) > 0.5 ? 1 : 0));
+    state.cables = Array.isArray(state.cables) ? state.cables.filter((c) => Array.isArray(c) && c.length === 2) : [];
+    state.arrange = state.arrange || {};
+    const fixSteps = (arr) => {
+      const out = Array.isArray(arr) ? arr.slice(0, 16) : [];
+      while (out.length < 16) out.push({ on: false, note: 0, accent: false, slide: false, open: false });
+      return out.map((c) => Object.assign({ on: false, note: 0, accent: false, slide: false, open: false }, c || {}));
+    };
+    for (const p of PARTS) {
+      const st = state.parts && state.parts[p.id];
+      if (!st) throw new Error('partie manquante : ' + p.id);
+      st.active = !!st.active;
+      st.muted = !!st.muted;
+      st.solo = !!st.solo;
+      st.locked = !!st.locked;
+      st.gain = fxNum(st.gain, 1, 0, 1.5);
+      st.pan = fxNum(st.pan, 0, -1, 1);
+      st.params = st.params || {};
+      for (const k of p.knobs) if (!Number.isFinite(Number(st.params[k.key]))) st.params[k.key] = 0.5;
+      if (p.id === 'bass' || p.id === 'lead') {
+        if (!Number.isFinite(Number(st.params.wave))) st.params.wave = 0;
+        if (!Number.isFinite(Number(st.params.gate))) st.params.gate = p.id === 'lead' ? 0.6 : 0.8;
+      }
+      if (p.id === 'pad' && !Number.isFinite(Number(st.params.gate))) st.params.gate = 7.6;
+      st.steps = fixSteps(st.steps);
+      st.stepsB = fixSteps(st.stepsB || st.steps);
+      if (!Array.isArray(state.arrange[p.id]) || state.arrange[p.id].length !== state.bars) {
+        state.arrange[p.id] = Array(state.bars).fill(st.active ? 1 : 0);
+      }
+    }
+  }
+
+  function validRack(obj) {
+    return !!obj && typeof obj === 'object' && typeof obj.styleId === 'string' && STYLES.some((s) => s.id === obj.styleId) && obj.parts && PARTS.every((p) => !!obj.parts[p.id]);
+  }
+
+  function storeActiveRack() {
+    if (!racksReady) return;
+    try { rackSlots[activeRack] = JSON.parse(JSON.stringify(state)); } catch (_) { /* ignore */ }
+  }
+
+  function renderRackTabs() {
+    if (!els.rackTabs) return;
+    els.rackTabs.innerHTML = Array.from({ length: MAX_RACKS }, (_, i) => {
+      const r = rackSlots[i];
+      const active = i === activeRack;
+      const seed = r && Number.isFinite(Number(r.seed)) ? seedHex(r.seed).slice(0, 5) : 'VIDE';
+      return `<button type="button" class="rack-tab${active ? ' active' : ''}${r ? '' : ' empty'}" role="tab" aria-selected="${active ? 'true' : 'false'}" data-rack="${i}" title="${r ? 'Rack ' + pad2(i + 1) : 'Créer un rack dans l’onglet ' + pad2(i + 1)}"><span>${r ? 'R' : '+ R'}${pad2(i + 1)}</span><span class="tab-seed">${seed}</span></button>`;
+    }).join('');
+  }
+
+  function saveSession() {
+    if (!racksReady) return;
+    storeActiveRack();
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify({ app: 'ModulaWrecked', v: 2, activeRack, racks: rackSlots }));
+    } catch (_) { /* stockage indisponible */ }
+  }
+
+  function scheduleSave() {
+    if (!racksReady) return;
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(saveSession, 450);
+  }
+
+  function installSessionData(data) {
+    if (!data || typeof data !== 'object') throw new Error('JSON invalide');
+    let list;
+    let active = 0;
+    if (Array.isArray(data.racks)) {
+      if (!data.racks.length) throw new Error('session vide');
+      list = data.racks.slice(0, MAX_RACKS);
+      active = clamp(Math.round(Number(data.activeRack) || 0), 0, MAX_RACKS - 1);
+      if (!validRack(list[active])) {
+        active = list.findIndex(validRack);
+        if (active < 0) throw new Error('aucun rack valide');
+      }
+    } else if (validRack(data)) {
+      list = [data];
+    } else {
+      throw new Error('format de rack non reconnu');
+    }
+    for (let i = 0; i < MAX_RACKS; i++) {
+      const r = list[i];
+      rackSlots[i] = validRack(r) ? JSON.parse(JSON.stringify(r)) : null;
+    }
+    activeRack = active;
+    undoStack.length = 0;
+    replaceState(deepCopy(rackSlots[activeRack]));
+    patchSel = null;
+    tracePart = null;
+    hoverCable = -1;
+    selectedStep = null;
+    return true;
+  }
+
+  function switchRack(index) {
+    index = clamp(Math.round(Number(index) || 0), 0, MAX_RACKS - 1);
+    if (index === activeRack) return;
+    storeActiveRack();
+    const target = rackSlots[index];
+    activeRack = index;
+    undoStack.length = 0;
+    patchSel = null;
+    tracePart = null;
+    hoverCable = -1;
+    selectedStep = null;
+    if (target && validRack(target)) {
+      replaceState(deepCopy(target));
+    } else {
+      generateTrack(state.styleId, newSeed(), { keepLocked: false });
+    }
+    storeActiveRack();
+    updateUndoButton();
+    syncUi();
+    applyPlayhead(-1);
+    setPlayingBar(-1);
+    els.barReadout.textContent = '01';
+    restartRender();
+    toast(target ? `Rack ${pad2(index + 1)} chargé.` : `Rack ${pad2(index + 1)} créé.`);
+  }
+
+  function applySessionData(data) {
+    installSessionData(data);
+    racksReady = true;
+    storeActiveRack();
+    syncUi();
+    updateUndoButton();
+    applyPlayhead(-1);
+    setPlayingBar(-1);
+    els.barReadout.textContent = '01';
+    restartRender();
+  }
+
+  function buildSessionPayload() {
+    storeActiveRack();
+    return {
+      app: 'ModulaWrecked', version: 2, activeRack,
+      racks: rackSlots.map((r) => (r ? JSON.parse(JSON.stringify(r)) : null)),
+    };
   }
 
   function makePartParams(partId, style, rng, toneOverrides, kinds, jitter = 0.07) {
@@ -842,7 +1075,8 @@
     if (!state.arrange[id].some((v) => v > 0)) state.arrange[id] = Array(state.bars).fill(1);
   }
 
-  function generateTrack(styleId, seed) {
+  function generateTrack(styleId, seed, { keepLocked = true } = {}) {
+    const prev = keepLocked && state.parts && Object.keys(state.parts).length ? deepCopy(state) : null;
     const style = getStyle(styleId);
     const rng = mulberry32(seed);
     const scaleName = pick(style.modes, rng);
@@ -859,6 +1093,7 @@
       drive: clamp(style.fx.drive + (rng() * 2 - 1) * 0.05, 0.02, 0.95),
       delay: clamp(style.fx.delay + (rng() * 2 - 1) * 0.06, 0, 0.92),
       space: clamp(style.fx.space + (rng() * 2 - 1) * 0.06, 0, 0.92),
+      master: state.fx && Number.isFinite(Number(state.fx.master)) ? clamp(Number(state.fx.master), 0, 1) : 1,
     };
 
     const kinds = { kick: style.kick, clap: style.clap, hat: style.hat, bass: style.bass, lead: style.lead, pad: style.pad };
@@ -873,6 +1108,9 @@
         active: !!pat.active,
         muted: false,
         solo: false,
+        locked: false,
+        gain: 1,
+        pan: 0,
         root: roots[id],
         params: makePartParams(id, style, rng, null, kinds),
         steps: pat.steps,
@@ -881,9 +1119,26 @@
     }
     state.arrange = makeArrangement(patterns, rng, style);
     state.automation = makeAutomation(style, rng);
+    state.fades = Array(state.bars).fill(0);
+    if (rng() < 0.65) state.fades[4] = 1;
+    if (rng() < 0.28) state.fades[6] = 1;
+    if (prev) {
+      for (const p of PARTS) {
+        const id = p.id;
+        if (prev.parts[id] && prev.parts[id].locked) {
+          state.parts[id] = deepCopy(prev.parts[id]);
+          if (Array.isArray(prev.arrange[id]) && prev.arrange[id].length === state.bars) {
+            state.arrange[id] = prev.arrange[id].slice();
+          }
+        }
+      }
+    }
     state.cables = makeCables(rng, patterns);
     editPattern = 'A';
     patchSel = null;
+    tracePart = null;
+    hoverCable = -1;
+    selectedStep = null;
     state.rev = (state.rev || 0) + 1;
   }
 
@@ -903,6 +1158,7 @@
 
     for (const p of PARTS) {
       const id = p.id;
+      if (old.parts[id].locked) continue;
       const cur = next.parts[id];
       const fresh = makePartParams(id, style, rng, tone, kinds, 0.025);
       const hidden = {};
@@ -916,7 +1172,7 @@
     }
 
     const all = [];
-    PARTS.forEach((p) => p.knobs.forEach((k) => all.push([p.id, k.key])));
+    PARTS.forEach((p) => { if (!old.parts[p.id].locked) p.knobs.forEach((k) => all.push([p.id, k.key])); });
     shuffle(all, rng);
     for (let i = 0; i < 3; i++) {
       const [id, key] = all[i];
@@ -934,6 +1190,7 @@
     const kinds = { padGate: state.parts.pad.params.gate };
     for (const p of PARTS) {
       const st = state.parts[p.id];
+      if (st.locked) continue;
       const fresh = makePartParams(p.id, style, rng, null, kinds);
       const updated = Object.assign({}, st.params);
       for (const k of p.knobs) updated[k.key] = fresh[k.key];
@@ -942,11 +1199,12 @@
   }
 
   function rerollPart(partId) {
+    const st = state.parts[partId];
+    if (!st || st.locked) return;
     pushUndo();
     const style = getStyle(state.styleId);
     const rng = mulberry32(newSeed());
     const scale = SCALES[state.scaleName].notes;
-    const st = state.parts[partId];
     const kinds = { kick: style.kick, clap: style.clap, hat: style.hat, bass: style.bass, lead: style.lead, pad: style.pad, padGate: st.params.gate };
     const patA = makePartPattern(partId, style, rng, scale);
     const patB = makePartPattern(partId, style, rng, scale);
@@ -969,9 +1227,10 @@
       bars: state.bars,
       swing: state.swing,
       seed: state.seed,
-      fx: { drive: state.fx.drive, delay: state.fx.delay, space: state.fx.space },
+      fx: { drive: state.fx.drive, delay: state.fx.delay, space: state.fx.space, master: Number.isFinite(Number(state.fx.master)) ? clamp(Number(state.fx.master), 0, 1) : 1 },
       cables: state.cables.map(([a, b]) => [a, b]),
       automation: Array.from({ length: state.bars }, (_, i) => clamp(Number(state.automation[i] ?? 0.5), 0, 1)),
+      fades: Array.from({ length: state.bars }, (_, i) => (state.fades && state.fades[i] ? 1 : 0)),
       clips: {},
       parts: PARTS.map((p) => {
         const st = state.parts[p.id];
@@ -988,6 +1247,9 @@
           id: p.id,
           enabled: Boolean(st.active && (anySolo ? st.solo : !st.muted)),
           root: st.root,
+          gain: Number.isFinite(Number(st.gain)) ? clamp(Number(st.gain), 0, 1.5) : 1,
+          pan: Number.isFinite(Number(st.pan)) ? clamp(Number(st.pan), -1, 1) : 0,
+          locked: !!st.locked,
           params,
           steps: mapSteps(st.steps),
           steps_b: mapSteps(st.stepsB || st.steps),
@@ -1030,8 +1292,11 @@
     randomBtn: $('#random'), variationBtn: $('#variation'), knobsBtn: $('#knobs'), undo: $('#undo'), exportBtn: $('#export'),
     exportMix: $('#export-mix'), exportStemsBtn: $('#export-stems'), exportMidiBtn: $('#export-midi'),
     rackSeed: $('#rack-seed'), rackMeta: $('#rack-meta'), boardHint: $('#board-hint'),
+    rackTabs: $('#rack-tabs'), inspectorText: $('#inspector-text'),
     cableList: $('#cable-list'), cablesCount: $('#cables-count'),
+    mixList: $('#mix-list'), keys: $('#keys'), keysNote: $('#keys-note'),
     patToggle: $('#pat-toggle'), arrangeGrid: $('#arrange-grid'),
+    projectExport: $('#project-export'), projectImport: $('#project-import'), projectFile: $('#project-file'),
     metaStyle: $('#meta-style'), metaKey: $('#meta-key'), metaTempo: $('#meta-tempo'), metaSeed: $('#meta-seed'), metaDuration: $('#meta-duration'),
     toast: $('#toast'),
   };
@@ -1065,12 +1330,13 @@
       const card = document.createElement('article');
       card.className = 'module';
       card.dataset.part = p.id;
-      const knobsHtml = p.knobs.map((k) => `<div class="knob" role="slider" tabindex="0" data-part="${p.id}" data-key="${k.key}" aria-label="${p.name} — ${k.label}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" title="${k.hint} — Glisser verticalement, molette ou flèches.">${dialSvg()}<span class="knob-label">${k.label}</span><span class="knob-val">00</span></div>`).join('');
+      card.dataset.hint = `${p.num} ${p.name} — ${p.desc} Clic droit : suivre ses câbles.`;
+      const knobsHtml = p.knobs.map((k) => `<div class="knob" role="slider" tabindex="0" data-part="${p.id}" data-key="${k.key}" data-hint="${p.name} · ${k.label} — ${k.hint}" aria-label="${p.name} — ${k.label}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" title="${k.hint} — Glisser verticalement, molette ou flèches.">${dialSvg()}<span class="knob-label">${k.label}</span><span class="knob-val">00</span></div>`).join('');
       card.innerHTML = `<header class="module-top"><span class="module-num">${p.num}</span><span class="module-type">${p.type}</span></header>
         <div class="module-name">${p.name}</div>
         <div class="module-desc">${p.desc}</div>
         <div class="knobs">${knobsHtml}</div>
-        <footer class="module-foot"><button type="button" class="jack in" data-jack="in" data-part="${p.id}" title="${p.name} — entrée : reçoit une enveloppe (${CABLE_FX[p.id].toLowerCase()})" aria-label="Entrée ${p.name} : cliquer pour câbler"><i></i>IN</button><span class="module-led" aria-hidden="true"></span><button type="button" class="jack out" data-jack="out" data-part="${p.id}" title="${p.name} — sortie : envoie son enveloppe vers une entrée" aria-label="Sortie ${p.name} : cliquer pour câbler">OUT<i></i></button></footer>`;
+        <footer class="module-foot"><button type="button" class="jack in" data-jack="in" data-part="${p.id}" data-hint="ENTRÉE ${p.name} — reçoit une enveloppe : ${CABLE_FX[p.id].toLowerCase()}. Cliquez pour câbler, clic droit pour suivre." title="${p.name} — entrée : reçoit une enveloppe (${CABLE_FX[p.id].toLowerCase()})" aria-label="Entrée ${p.name} : cliquer pour câbler"><i></i>IN</button><span class="module-led" aria-hidden="true"></span><button type="button" class="jack out" data-jack="out" data-part="${p.id}" data-hint="SORTIE ${p.name} — envoie l’enveloppe du module vers une entrée IN. Cliquez pour câbler, clic droit pour suivre." title="${p.name} — sortie : envoie son enveloppe vers une entrée" aria-label="Sortie ${p.name} : cliquer pour câbler">OUT<i></i></button></footer>`;
       els.modules.appendChild(card);
       knobRefs[p.id] = {};
       for (const kdef of p.knobs) {
@@ -1128,7 +1394,7 @@
       const from = PARTS[a];
       const to = PARTS[b];
       if (!from || !to) return '';
-      return `<div class="cable-row"><span class="cable-path">${from.name}<span class="arrow">→</span>${to.name}</span><span class="cable-fx">${CABLE_FX[to.id]}</span><button type="button" class="tag-btn cable-del" data-cable="${i}" title="Retirer le câble ${from.name} → ${to.name}" aria-label="Retirer le câble ${from.name} vers ${to.name}">×</button></div>`;
+      return `<div class="cable-row" data-cable="${i}" data-from="${from.id}" data-hint="CÂBLE ${from.name} → ${to.name} : ${CABLE_FX[to.id].toLowerCase()}."><span class="cable-num">${pad2(i + 1)}</span><span class="cable-path">${from.name}<span class="arrow">→</span>${to.name}</span><span class="cable-fx">${CABLE_FX[to.id]}</span><button type="button" class="tag-btn cable-del" data-cable="${i}" title="Retirer le câble ${from.name} → ${to.name}" aria-label="Retirer le câble ${from.name} vers ${to.name}">×</button></div>`;
     }).join('');
   }
 
@@ -1234,6 +1500,8 @@
       }).join('');
       html += `<div class="arr-row${st.active ? '' : ' is-off'}" data-part="${p.id}"><div class="arr-label"><span class="arr-num">${p.num}</span><span class="arr-name">${p.name}</span></div><div class="arr-cells">${cells}</div></div>`;
     }
+    const fades = Array.from({ length: bars }, (_, i) => (state.fades && state.fades[i] ? 1 : 0));
+    html += `<div class="arr-row arr-fade"><div class="arr-label"><span class="arr-label-main">FONDU</span><small>LIAISON PAR MESURE</small></div><div class="arr-cells fade-cells">${fades.map((v, i) => `<button type="button" class="fade-btn${v ? ' on' : ''}" data-fade="${i}" aria-pressed="${v ? 'true' : 'false'}" title="Fondu à l’entrée de la mesure ${pad2(i + 1)} — cliquer pour activer ou couper" aria-label="Fondu mesure ${i + 1}">${v ? '≈' : '·'}</button>`).join('')}</div></div>`;
     const auto = Array.from({ length: bars }, (_, i) => Math.round(clamp(Number(state.automation[i] ?? 0.5), 0, 1) * 100));
     html += `<div class="arr-row arr-auto"><div class="arr-label"><span class="arr-label-main">FILTRE</span><small>OUVERTURE PAR MESURE</small></div><div class="arr-cells auto-cells">${auto.map((v, i) => `<div class="auto-cell"><input type="range" data-auto="${i}" min="0" max="100" step="1" value="${v}" aria-label="Ouverture du filtre, mesure ${i + 1}" title="Ouverture du filtre — mesure ${pad2(i + 1)} : ${v}%"><output data-auto-out="${i}">${pad2(v)}</output></div>`).join('')}</div></div>`;
     els.arrangeGrid.innerHTML = html;
@@ -1321,13 +1589,33 @@
           <button type="button" class="tag-btn m${st.muted ? ' on' : ''}" data-act="mute" data-part="${p.id}" aria-pressed="${st.muted}" title="${st.muted ? 'Réactiver' : 'Couper'} ${p.name}">M</button>
           <button type="button" class="tag-btn s${st.solo ? ' on' : ''}" data-act="solo" data-part="${p.id}" aria-pressed="${st.solo}" title="Solo ${p.name}">S</button>
           <button type="button" class="tag-btn reroll" data-act="reroll" data-part="${p.id}" title="Relancer seulement ${p.name}" aria-label="Relancer ${p.name}">↻</button>
+          <button type="button" class="tag-btn lock${st.locked ? ' on' : ''}" data-act="lock" data-part="${p.id}" aria-pressed="${st.locked ? 'true' : 'false'}" title="${st.locked ? 'Déverrouiller' : 'Verrouiller'} ${p.name} (protégé contre Aléatoire, Variation et Relance)" aria-label="${st.locked ? 'Déverrouiller' : 'Verrouiller'} ${p.name}">L</button>
         </span>
       </div>`;
     }).join('');
   }
 
+  function renderMixerPanel() {
+    if (!els.mixList) return;
+    const anySolo = PARTS.some((p) => state.parts[p.id].solo);
+    els.mixList.innerHTML = PARTS.map((p) => {
+      const st = state.parts[p.id];
+      const gainPct = Math.round(clamp(Number(st.gain ?? 1), 0, 1.5) * 100);
+      const panVal = Math.round(clamp(Number(st.pan ?? 0), -1, 1) * 100);
+      const panTxt = panVal === 0 ? 'C' : (panVal < 0 ? 'L' + Math.abs(panVal) : 'R' + panVal);
+      const audible = st.active && (anySolo ? st.solo : !st.muted);
+      return `<div class="mix-row${audible ? '' : ' is-off'}" data-part="${p.id}">
+        <div class="mix-id"><span class="mix-num">${p.num}</span><span class="mix-name">${p.name}</span></div>
+        <div class="mix-sliders">
+          <label class="mix-ctl"><span>VOL</span><input type="range" data-mix="gain" data-part="${p.id}" min="0" max="150" step="1" value="${gainPct}" style="--fill:${((gainPct / 1.5) || 0).toFixed(1)}%" aria-label="Volume ${p.name}"><output data-mix-out="gain">${gainPct}</output></label>
+          <label class="mix-ctl"><span>PAN</span><input type="range" data-mix="pan" data-part="${p.id}" min="-100" max="100" step="1" value="${panVal}" style="--fill:${(((panVal + 100) / 2) || 0).toFixed(1)}%" aria-label="Panoramique ${p.name}"><output data-mix-out="pan">${panTxt}</output></label>
+        </div>
+      </div>`;
+    }).join('');
+  }
+
   function renderFxSliders() {
-    for (const key of ['drive', 'delay', 'space']) {
+    for (const key of ['drive', 'delay', 'space', 'master']) {
       const input = $('#fx-' + key);
       const out = $('#fx-' + key + '-out');
       const pct = Math.round(clamp(state.fx[key], 0, 1) * 100);
@@ -1366,6 +1654,7 @@
     const r = stage.getBoundingClientRect();
     const cards = PARTS.map((p) => els.modules.querySelector('.module[data-part="' + p.id + '"]'));
     const selected = patchSel ? PART_INDEX[patchSel.part] : -1;
+    const tracing = tracePart ? PART_INDEX[tracePart] : -1;
     let svg = '';
     state.cables.forEach(([a, b], i) => {
       const ca = cards[a];
@@ -1382,18 +1671,64 @@
       const y2 = rb.top + rb.height / 2 - r.top;
       const dx = Math.abs(x2 - x1);
       const span = Math.abs(y2 - y1);
-      const room = Math.max(22, h - Math.max(y1, y2) - 9);
-      const sag = clamp(26 + Math.min(dx, 700) * 0.055 + (i % 3) * 8 + (span > 60 ? 12 : 0), 22, room);
-      const hot = selected >= 0 && (a === selected || b === selected);
-      svg += `<path class="cable${hot ? ' hot' : ''}" d="M ${x1.toFixed(1)} ${y1.toFixed(1)} C ${x1.toFixed(1)} ${(y1 + sag).toFixed(1)}, ${x2.toFixed(1)} ${(y2 + sag).toFixed(1)}, ${x2.toFixed(1)} ${y2.toFixed(1)}"/>`;
+      const room = Math.max(34, h - Math.max(y1, y2) - 14);
+      const sag = clamp(34 + Math.min(dx, 700) * 0.06 + (i % 3) * 9 + (span > 60 ? 12 : 0), 30, room);
+      const cy1 = y1 + sag;
+      const cy2 = y2 + sag;
+      const same = selected >= 0 && (a === selected || b === selected);
+      const traced = tracing >= 0 && (a === tracing || b === tracing);
+      const hot = same || traced || hoverCable === i;
+      const dim = (tracing >= 0 && !traced) || (hoverCable >= 0 && hoverCable !== i);
+      const cls = 'cable-group' + (hot ? ' hot' : '') + (dim ? ' dim' : '');
+      const tagX = (x1 + x2) / 2;
+      const tagY = (y1 + y2) / 2 + sag * 0.75;
+      const d = `M ${x1.toFixed(1)} ${y1.toFixed(1)} C ${x1.toFixed(1)} ${cy1.toFixed(1)}, ${x2.toFixed(1)} ${cy2.toFixed(1)}, ${x2.toFixed(1)} ${y2.toFixed(1)}`;
+      svg += `<g class="${cls}" data-cable="${i}">
+        <path class="cable-shadow" d="${d}"/>
+        <path class="cable-core" d="${d}"/>
+        <circle class="cable-plug" cx="${x1.toFixed(1)}" cy="${y1.toFixed(1)}" r="6"/>
+        <circle class="cable-plug dest" cx="${x2.toFixed(1)}" cy="${y2.toFixed(1)}" r="6"/>
+        <g class="cable-tag"><circle cx="${tagX.toFixed(1)}" cy="${tagY.toFixed(1)}" r="9.5"/><text x="${tagX.toFixed(1)}" y="${(tagY + 2.7).toFixed(1)}">${pad2(i + 1)}</text></g>
+      </g>`;
     });
     els.cables.innerHTML = svg;
+  }
+
+  function setInspector(text) {
+    if (els.inspectorText) els.inspectorText.textContent = text;
+  }
+
+  function updateTraceUi() {
+    const idx = tracePart ? PART_INDEX[tracePart] : -1;
+    if (els.rack) els.rack.classList.toggle('has-trace', idx >= 0);
+    for (const card of $$('.module', els.modules)) {
+      const pi = PART_INDEX[card.dataset.part];
+      const linked = idx >= 0 && (pi === idx || state.cables.some(([a, b]) => (a === idx && b === pi) || (b === idx && a === pi)));
+      card.classList.toggle('trace', !!linked);
+    }
+    requestAnimationFrame(drawCables);
+  }
+
+  function updateKeysNote() {
+    if (!els.keysNote) return;
+    if (selectedStep) {
+      const st = state.parts[selectedStep.part];
+      const cell = st && patternSteps(st)[selectedStep.step];
+      if (cell) {
+        els.keysNote.textContent = cell.on
+          ? `PAS ${partLabel(selectedStep.part)} ${pad2(selectedStep.step + 1)} · ${noteName(st.root + (cell.note | 0))} — CLIQUER UNE TOUCHE`
+          : `PAS ${partLabel(selectedStep.part)} ${pad2(selectedStep.step + 1)} VIDE — ACTIVEZ-LE POUR ÉCRIRE`;
+        return;
+      }
+    }
+    els.keysNote.textContent = 'CLIQUEZ UN PAS BASS OU LEAD ACTIF, PUIS UNE TOUCHE';
   }
 
   function syncUi() {
     updateStyleChips();
     updateModules();
     renderPartsPanel();
+    renderMixerPanel();
     renderSequencer();
     renderArrange();
     renderCableList();
@@ -1401,6 +1736,11 @@
     renderMeta();
     updatePatchUi();
     updateUndoButton();
+    if (racksReady) {
+      storeActiveRack();
+      renderRackTabs();
+      scheduleSave();
+    }
     requestAnimationFrame(drawCables);
   }
 
@@ -1433,6 +1773,7 @@
         if (cell.on && cell.accent) cls += ' acc';
         if (cell.on && cell.slide) cls += ' sld';
         if (cell.on && cell.open) cls += ' open';
+        if (selectedStep && selectedStep.part === p.id && selectedStep.step === i) cls += ' selected';
         let label = '';
         if (cell.on) {
           if (p.id === 'bass' || p.id === 'lead') label = noteName(st.root + cell.note);
@@ -1446,6 +1787,7 @@
     }
     els.seqInner.innerHTML = html;
     applyPlayhead(lastStep);
+    updateKeysNote();
   }
 
   // -------------------------------------------------------------------------
@@ -1542,6 +1884,10 @@
   }
 
   function scheduleRender({ restart = false, delay = 120 } = {}) {
+    if (racksReady) {
+      storeActiveRack();
+      scheduleSave();
+    }
     if (renderTimer) clearTimeout(renderTimer);
     renderTimer = setTimeout(() => {
       renderTimer = null;
@@ -2010,6 +2356,12 @@
       events.push({ tick: 0, bytes: nameEvent(`MW ${p.name}`) });
       const program = p.id === 'bass' ? 38 : (p.id === 'lead' ? 80 : (p.id === 'pad' ? 89 : 0));
       events.push({ tick: 0, bytes: [0xc0 + def.ch, program] });
+      const mixGain = clamp(Number.isFinite(Number(st.gain)) ? Number(st.gain) : 1, 0, 1.5);
+      const mixPan = clamp(Number.isFinite(Number(st.pan)) ? Number(st.pan) : 0, -1, 1);
+      if (!def.drum) {
+        events.push({ tick: 0, bytes: [0xb0 + def.ch, 10, Math.round((mixPan + 1) * 63.5)] });
+        events.push({ tick: 0, bytes: [0xb0 + def.ch, 7, Math.min(127, Math.round(mixGain * 100))] });
+      }
       const audible = st.active && (anySolo ? st.solo : !st.muted);
       if (audible) {
         const row = state.arrange[p.id] || Array(state.bars).fill(1);
@@ -2031,7 +2383,8 @@
             if (def.drum) {
               const note = p.id === 'hat' ? (cell.open ? 46 : 42) : def.drum;
               const vel = p.id === 'hat' ? (cell.accent ? 108 : 84) : (cell.accent ? 118 : 92);
-              events.push({ tick, bytes: [0x90 + def.ch, note, vel] });
+              const velScaled = clamp(Math.round(vel * mixGain), 1, 127);
+              events.push({ tick, bytes: [0x90 + def.ch, note, velScaled] });
               events.push({ tick: tick + Math.max(30, Math.round(STEP * gateSteps)), bytes: [0x80 + def.ch, note, 0] });
             } else if (p.id === 'pad') {
               const dur = Math.max(1, Math.round(gateSteps * STEP));
@@ -2080,6 +2433,79 @@
     }
   }
 
+  // -------------------------------------------------------------------------
+  // Clavier d'écriture (écoute Web Audio) et projet JSON
+  // -------------------------------------------------------------------------
+
+  const KEY_WHITE_SEMI = [0, 2, 4, 5, 7, 9, 11];
+  const KEY_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+  const KEYBOARD_BASE = 48;
+  let auditionCtx = null;
+
+  function buildKeyboard() {
+    if (!els.keys) return;
+    const whiteCount = 14;
+    const whiteW = 100 / whiteCount;
+    const blackW = whiteW * 0.62;
+    let html = '';
+    const blackAfter = new Set([0, 1, 3, 4, 5]);
+    for (let oct = 0; oct < 2; oct++) {
+      for (let i = 0; i < 7; i++) {
+        const whiteIdx = oct * 7 + i;
+        const semi = KEY_WHITE_SEMI[i];
+        const midi = KEYBOARD_BASE + oct * 12 + semi;
+        const left = whiteIdx * whiteW;
+        const octNum = Math.floor(midi / 12) - 1;
+        html += `<button type="button" class="key white" data-midi="${midi}" style="left:${left.toFixed(3)}%;width:${whiteW.toFixed(3)}%" title="${KEY_NAMES[semi]}${octNum}" aria-label="Note ${KEY_NAMES[semi]}${octNum}">${i === 0 || i === 3 ? KEY_NAMES[semi] + octNum : ''}</button>`;
+        if (blackAfter.has(i)) {
+          const bMidi = midi + 1;
+          const bLeft = (whiteIdx + 1) * whiteW - blackW / 2;
+          const bOct = Math.floor(bMidi / 12) - 1;
+          html += `<button type="button" class="key black" data-midi="${bMidi}" style="left:${bLeft.toFixed(3)}%;width:${blackW.toFixed(3)}%" title="${KEY_NAMES[semi + 1]}${bOct}" aria-label="Note ${KEY_NAMES[semi + 1]}${bOct}">${KEY_NAMES[semi + 1]}</button>`;
+        }
+      }
+    }
+    els.keys.innerHTML = html;
+  }
+
+  function auditionNote(midi, partId) {
+    try {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      if (!auditionCtx) auditionCtx = new AC();
+      if (auditionCtx.state === 'suspended') auditionCtx.resume().catch(() => {});
+      const t = auditionCtx.currentTime;
+      const osc = auditionCtx.createOscillator();
+      const filt = auditionCtx.createBiquadFilter();
+      const gain = auditionCtx.createGain();
+      osc.type = partId === 'bass' ? 'sawtooth' : 'triangle';
+      osc.frequency.value = 440 * Math.pow(2, (midi - 69) / 12);
+      filt.type = 'lowpass';
+      filt.frequency.value = partId === 'bass' ? 900 : 2200;
+      filt.Q.value = 4;
+      gain.gain.setValueAtTime(0.0001, t);
+      gain.gain.exponentialRampToValueAtTime(0.14, t + 0.012);
+      gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.32);
+      osc.connect(filt);
+      filt.connect(gain);
+      gain.connect(auditionCtx.destination);
+      osc.start(t);
+      osc.stop(t + 0.34);
+    } catch (_) { /* écoute facultative */ }
+  }
+
+  function exportProject() {
+    try {
+      const payload = buildSessionPayload();
+      const name = baseName() + '-session.json';
+      downloadBlob(new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' }), name);
+      toast('Session exportée : ' + name, 3200);
+    } catch (err) {
+      console.error(err);
+      toast('Export JSON impossible : ' + (err.message || 'erreur inconnue'), 3600);
+    }
+  }
+
   function setBpmValue(nextBpm, { fromInput = false } = {}) {
     const bpm = clamp(Math.round(Number(nextBpm) || state.bpm), 50, 190);
     if (bpm !== state.bpm) {
@@ -2115,20 +2541,129 @@
     if (els.exportStemsBtn) els.exportStemsBtn.addEventListener('click', () => { exportStems(); });
     if (els.exportMidiBtn) els.exportMidiBtn.addEventListener('click', () => { exportMidi(); });
 
+    if (els.rackTabs) {
+      els.rackTabs.addEventListener('click', (e) => {
+        const btn = e.target.closest('.rack-tab');
+        if (btn) switchRack(Number(btn.dataset.rack));
+      });
+    }
     els.modules.addEventListener('click', (e) => {
       const jack = e.target.closest('.jack');
       if (jack) handleJackClick(jack);
     });
+    els.modules.addEventListener('contextmenu', (e) => {
+      const card = e.target.closest('.module');
+      if (!card) return;
+      e.preventDefault();
+      const id = card.dataset.part;
+      tracePart = tracePart === id ? null : id;
+      updateTraceUi();
+      if (tracePart) {
+        const idx = PART_INDEX[id];
+        const links = state.cables
+          .filter(([a, b]) => a === idx || b === idx)
+          .map(([a, b]) => `${PART_NAMES[a]}→${PART_NAMES[b]}`);
+        setInspector(links.length ? `SUIVI ${PART_NAMES[idx]} : ${links.join(' · ')}` : `SUIVI ${PART_NAMES[idx]} : AUCUN CÂBLE.`);
+        toast(links.length ? `Liens ${PART_NAMES[idx]} : ${links.join(', ')}.` : `${PART_NAMES[idx]} n’a aucun câble.`, 2200);
+      } else {
+        setInspector('SUIVI DÉSACTIVÉ.');
+      }
+    });
+    const hintFrom = (target) => {
+      if (!target || !target.closest) return '';
+      const jack = target.closest('.jack');
+      if (jack) return jack.dataset.hint || '';
+      const knob = target.closest('.knob');
+      if (knob) return knob.dataset.hint || '';
+      const card = target.closest('.module');
+      return card ? (card.dataset.hint || '') : '';
+    };
+    const showHint = (e) => {
+      const hint = hintFrom(e.target);
+      if (hint) setInspector(hint);
+    };
+    els.modules.addEventListener('pointerover', showHint);
+    els.modules.addEventListener('focusin', showHint);
     els.rack.addEventListener('click', (e) => {
-      if (!patchSel || e.target.closest('.jack')) return;
+      if (e.target.closest('.jack')) return;
+      if (!patchSel && !tracePart) return;
       patchSel = null;
+      tracePart = null;
       updatePatchUi();
+      updateTraceUi();
     });
     if (els.cableList) {
       els.cableList.addEventListener('click', (e) => {
         const btn = e.target.closest('.cable-del');
-        if (!btn) return;
-        removeCableAt(Number(btn.dataset.cable));
+        if (btn) {
+          removeCableAt(Number(btn.dataset.cable));
+          return;
+        }
+        const row = e.target.closest('.cable-row');
+        if (row && row.dataset.from) {
+          tracePart = tracePart === row.dataset.from ? null : row.dataset.from;
+          updateTraceUi();
+          setInspector(tracePart ? (row.dataset.hint || '') : 'SUIVI DÉSACTIVÉ.');
+        }
+      });
+      els.cableList.addEventListener('pointerover', (e) => {
+        const row = e.target.closest('.cable-row');
+        if (!row) return;
+        const i = Number(row.dataset.cable);
+        if (!Number.isInteger(i)) return;
+        hoverCable = i;
+        if (row.dataset.hint) setInspector(row.dataset.hint);
+        requestAnimationFrame(drawCables);
+      });
+      els.cableList.addEventListener('pointerout', (e) => {
+        const row = e.target.closest('.cable-row');
+        if (!row) return;
+        if (row.contains(e.relatedTarget)) return;
+        hoverCable = -1;
+        requestAnimationFrame(drawCables);
+      });
+      els.cableList.addEventListener('mouseleave', () => {
+        hoverCable = -1;
+        requestAnimationFrame(drawCables);
+      });
+    }
+    if (els.projectExport) els.projectExport.addEventListener('click', exportProject);
+    if (els.projectImport && els.projectFile) {
+      els.projectImport.addEventListener('click', () => els.projectFile.click());
+      els.projectFile.addEventListener('change', async () => {
+        const file = els.projectFile.files && els.projectFile.files[0];
+        els.projectFile.value = '';
+        if (!file) return;
+        try {
+          const data = JSON.parse(await file.text());
+          applySessionData(data);
+          toast('Session importée : ' + file.name, 3200);
+        } catch (err) {
+          console.error(err);
+          toast('Import impossible : ' + (err.message || 'fichier invalide'), 3600);
+        }
+      });
+    }
+    if (els.keys) {
+      els.keys.addEventListener('click', (e) => {
+        const key = e.target.closest('.key');
+        if (!key) return;
+        const midi = Number(key.dataset.midi);
+        if (!Number.isFinite(midi)) return;
+        const partId = selectedStep && selectedStep.part;
+        const st = partId ? state.parts[partId] : null;
+        const cell = st && selectedStep ? patternSteps(st)[selectedStep.step] : null;
+        if (cell && cell.on && (partId === 'bass' || partId === 'lead')) {
+          pushUndo();
+          cell.note = clamp(midi - st.root, -24, 36);
+          auditionNote(midi, partId);
+          setInspector(`${partLabel(partId)} · pas ${pad2(selectedStep.step + 1)} réglé sur ${noteName(midi)}.`);
+          syncUi();
+          scheduleRender({ restart: false, delay: 70 });
+        } else {
+          auditionNote(midi, partId || 'lead');
+          setInspector(`ÉCOUTE ${noteName(midi)} · cliquez un pas BASS ou LEAD pour écrire cette note.`);
+        }
       });
     }
     if (els.patToggle) {
@@ -2144,6 +2679,18 @@
     }
     if (els.arrangeGrid) {
       els.arrangeGrid.addEventListener('click', (e) => {
+        const fadeBtn = e.target.closest('.fade-btn');
+        if (fadeBtn) {
+          const bar = Number(fadeBtn.dataset.fade);
+          if (!Number.isInteger(bar) || bar < 0 || bar >= state.bars) return;
+          pushUndo();
+          if (!Array.isArray(state.fades)) state.fades = Array(state.bars).fill(0);
+          state.fades[bar] = state.fades[bar] ? 0 : 1;
+          setInspector(`FONDU MESURE ${pad2(bar + 1)} : ${state.fades[bar] ? 'ACTIVÉ' : 'COUPÉ'}.`);
+          syncUi();
+          scheduleRender({ restart: false, delay: 40 });
+          return;
+        }
         const btn = e.target.closest('.clip[data-part]');
         if (!btn) return;
         const id = btn.dataset.part;
@@ -2186,9 +2733,17 @@
       const act = btn.dataset.act;
       const st = state.parts[id];
       if (!st) return;
-      if (act === 'reroll') { rerollPartUi(id); return; }
+      if (act === 'reroll') {
+        if (st.locked) { toast(`${partLabel(id)} est verrouillé : déverrouillez-le (L).`, 2400); return; }
+        rerollPartUi(id);
+        return;
+      }
       pushUndo();
-      if (act === 'toggle') {
+      if (act === 'lock') {
+        st.locked = !st.locked;
+        setInspector(`${partLabel(id)} : ${st.locked ? 'VERROUILLÉ — ALÉATOIRE, VARIATION ET RELANCE LE PROTÈGENT' : 'DÉVERROUILLÉ'}.`);
+        toast(st.locked ? `${partLabel(id)} verrouillé.` : `${partLabel(id)} déverrouillé.`, 2000);
+      } else if (act === 'toggle') {
         st.active = !st.active;
         if (st.active) {
           ensureArrangementActive(id);
@@ -2238,6 +2793,10 @@
           if (id === 'hat') { cell.open = false; cell.accent = false; }
         }
       }
+      if (id === 'bass' || id === 'lead') {
+        if (cell.on) selectedStep = { part: id, step: idx };
+        else if (selectedStep && selectedStep.part === id && selectedStep.step === idx) selectedStep = null;
+      }
       if (!st.active) {
         st.active = true;
         ensureArrangementActive(id);
@@ -2286,7 +2845,7 @@
     });
 
     const fxTouched = new Set();
-    for (const key of ['drive', 'delay', 'space']) {
+    for (const key of ['drive', 'delay', 'space', 'master']) {
       const input = $('#fx-' + key);
       if (!input) continue;
       input.addEventListener('input', () => {
@@ -2303,6 +2862,41 @@
         scheduleRender({ restart: false, delay: 20 });
       });
     }
+
+    const mixTouched = new Set();
+    if (els.mixList) {
+      els.mixList.addEventListener('input', (e) => {
+        const input = e.target.closest('input[data-mix]');
+        if (!input) return;
+        const id = input.dataset.part;
+        const key = input.dataset.mix;
+        const st = state.parts[id];
+        if (!st) return;
+        const raw = Number(input.value) || 0;
+        const tk = key + ':' + id;
+        if (!mixTouched.has(tk)) { pushUndo(); mixTouched.add(tk); }
+        const out = input.parentElement && input.parentElement.querySelector('output');
+        if (key === 'gain') {
+          st.gain = clamp(raw / 100, 0, 1.5);
+          input.style.setProperty('--fill', ((raw / 1.5) || 0).toFixed(1) + '%');
+          if (out) out.textContent = String(Math.round(raw));
+        } else {
+          st.pan = clamp(raw / 100, -1, 1);
+          input.style.setProperty('--fill', (((raw + 100) / 2) || 0).toFixed(1) + '%');
+          if (out) out.textContent = raw === 0 ? 'C' : (raw < 0 ? 'L' + Math.abs(raw) : 'R' + raw);
+        }
+        setInspector(`${partLabel(id)} · ${key === 'gain' ? 'VOLUME' : 'PANORAMIQUE'} : ${out ? out.textContent : raw}.`);
+        scheduleRender({ restart: false, delay: 120 });
+      });
+      els.mixList.addEventListener('change', (e) => {
+        const input = e.target.closest('input[data-mix]');
+        if (!input) return;
+        mixTouched.delete(input.dataset.mix + ':' + input.dataset.part);
+        scheduleRender({ restart: false, delay: 20 });
+      });
+    }
+
+    window.addEventListener('beforeunload', saveSession);
 
     document.addEventListener('keydown', (e) => {
       const t = e.target;
@@ -2353,12 +2947,27 @@
   async function init() {
     buildStyleChips();
     buildModules();
+    buildKeyboard();
     bindEvents();
-    generateTrack('techno', newSeed());
+    let restored = false;
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (raw) restored = installSessionData(JSON.parse(raw));
+    } catch (_) {
+      restored = false;
+    }
+    if (!restored) {
+      activeRack = 0;
+      rackSlots.fill(null);
+      generateTrack('techno', newSeed(), { keepLocked: false });
+    }
+    racksReady = true;
+    storeActiveRack();
     syncUi();
     syncTransport();
     updateUndoButton();
     setStatus('PRÊT');
+    if (restored) setInspector('SESSION RESTAURÉE · 4 RACKS EN ONGLETS · EXPORT / IMPORT JSON DANS PROJET');
     try {
       if (window.ModulaEngine) await window.ModulaEngine.warm();
       await performRender({ restart: true });
@@ -2385,6 +2994,16 @@
     getPattern: () => editPattern,
     getPatchSel: () => patchSel,
     setPattern: (p) => { editPattern = p === 'B' ? 'B' : 'A'; renderSequencer(); },
+    getRacks: () => rackSlots,
+    getActiveRack: () => activeRack,
+    switchRack,
+    buildSessionPayload,
+    exportProject,
+    applySessionData,
+    saveSession,
+    getTrace: () => tracePart,
+    getSelectedStep: () => selectedStep,
+    getInspector: () => (els.inspectorText ? els.inspectorText.textContent : ''),
   };
 
   init().catch((err) => {

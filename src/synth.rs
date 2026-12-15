@@ -51,6 +51,8 @@ pub struct Part {
     pub idx: usize,
     pub enabled: bool,
     pub root: i32,
+    pub gain: f64,
+    pub pan: f64,
     pub params: BTreeMap<String, f64>,
     pub steps: Vec<Step>,
     pub steps_b: Vec<Step>,
@@ -62,6 +64,7 @@ pub struct Fx {
     pub drive: f64,
     pub delay: f64,
     pub space: f64,
+    pub master: f64,
 }
 
 #[derive(Debug)]
@@ -74,6 +77,7 @@ pub struct Song {
     pub fx: Fx,
     pub cables: Vec<(usize, usize)>,
     pub automation: Vec<f64>,
+    pub fades: Vec<u8>,
     pub stem: Option<usize>,
 }
 
@@ -136,6 +140,8 @@ pub fn parse_song(root: &Json) -> Result<Song, String> {
         }
         let enabled = pj.b("enabled", true);
         let root_note = clampf(pj.f("root", 36.0).round(), 0.0, 127.0) as i32;
+        let gain = clampf(pj.f("gain", 1.0), 0.0, 2.0);
+        let pan = clampf(pj.f("pan", 0.0), -1.0, 1.0);
 
         let mut params = BTreeMap::new();
         if let Some(Json::Obj(map)) = pj.get("params") {
@@ -169,6 +175,8 @@ pub fn parse_song(root: &Json) -> Result<Song, String> {
             idx,
             enabled,
             root: root_note,
+            gain,
+            pan,
             params,
             steps,
             steps_b,
@@ -199,12 +207,19 @@ pub fn parse_song(root: &Json) -> Result<Song, String> {
             .collect(),
         None => vec![0.5; bars],
     };
+    let fades = match root.get("fades").and_then(Json::as_arr) {
+        Some(arr) => (0..bars)
+            .map(|b| if arr.get(b).and_then(Json::as_f64).unwrap_or(0.0) > 0.5 { 1u8 } else { 0u8 })
+            .collect(),
+        None => vec![0u8; bars],
+    };
     let stem = root.get("stem").and_then(Json::as_str).and_then(part_index);
 
     let fx = Fx {
         drive: clampf(root.get("fx").map(|f| f.f("drive", 0.3)).unwrap_or(0.3), 0.0, 1.0),
         delay: clampf(root.get("fx").map(|f| f.f("delay", 0.2)).unwrap_or(0.2), 0.0, 1.0),
         space: clampf(root.get("fx").map(|f| f.f("space", 0.15)).unwrap_or(0.15), 0.0, 1.0),
+        master: clampf(root.get("fx").map(|f| f.f("master", 1.0)).unwrap_or(1.0), 0.0, 1.0),
     };
 
     Ok(Song {
@@ -216,6 +231,7 @@ pub fn parse_song(root: &Json) -> Result<Song, String> {
         fx,
         cables,
         automation,
+        fades,
         stem,
     })
 }
@@ -1107,6 +1123,39 @@ pub fn render_song(song: &Song) -> Vec<u8> {
                 bus.r[i] *= g;
             }
         }
+        // Fondus de liaison : la mesure marquée fond à l'entrée et la
+        // précédente s'éteint juste avant la barre.
+        if !song.fades.is_empty() {
+            let bar_samples = (bar_sec * SRF).round() as usize;
+            let fin = ((0.32 * SRF) as usize).max(1);
+            let fout = ((0.16 * SRF) as usize).max(1);
+            for bar in 0..song.bars {
+                if song.fades.get(bar).copied().unwrap_or(0) == 0 {
+                    continue;
+                }
+                let start = bar.saturating_mul(bar_samples);
+                if start < n {
+                    let len = fin.min(n - start);
+                    for k in 0..len {
+                        let t = k as f64 / len as f64;
+                        let g = t * t * (3.0 - 2.0 * t);
+                        bus.l[start + k] *= g;
+                        bus.r[start + k] *= g;
+                    }
+                }
+                if bar > 0 {
+                    let end = start.min(n);
+                    let len = fout.min(end);
+                    for k in 0..len {
+                        let t = k as f64 / len as f64;
+                        let g = 1.0 - t * t * (3.0 - 2.0 * t);
+                        let at = end - len + k;
+                        bus.l[at] *= g;
+                        bus.r[at] *= g;
+                    }
+                }
+            }
+        }
         buses[idx] = Some(bus);
     }
 
@@ -1116,18 +1165,31 @@ pub fn render_song(song: &Song) -> Vec<u8> {
     let mut send_delay = vec![0.0_f64; n];
     let mut send_verb = vec![0.0_f64; n];
 
+    let mut gains = [1.0_f64; 6];
+    let mut pans = [0.0_f64; 6];
+    for part in &song.parts {
+        if part.idx < 6 {
+            gains[part.idx] = part.gain;
+            pans[part.idx] = part.pan;
+        }
+    }
+
     for idx in 0..6 {
         let Some(bus) = &buses[idx] else { continue };
         let (vol, dsend, vsend) = part_mix(idx);
-        if vol == 0.0 {
+        let gv = vol * gains[idx];
+        if gv <= 0.0 {
             continue;
         }
+        let pan = pans[idx];
+        let bal_l = if pan > 0.0 { 1.0 - pan } else { 1.0 };
+        let bal_r = if pan < 0.0 { 1.0 + pan } else { 1.0 };
         for i in 0..n {
-            let l = bus.l[i];
-            let r = bus.r[i];
-            dry_l[i] += l * vol;
-            dry_r[i] += r * vol;
-            let mono = (l + r) * 0.5 * vol;
+            let l = bus.l[i] * bal_l;
+            let r = bus.r[i] * bal_r;
+            dry_l[i] += l * gv;
+            dry_r[i] += r * gv;
+            let mono = (l + r) * 0.5 * gv;
             send_delay[i] += mono * dsend;
             send_verb[i] += mono * vsend;
         }
@@ -1179,10 +1241,16 @@ pub fn render_song(song: &Song) -> Vec<u8> {
         peak = peak.max(yl.abs()).max(yr.abs());
     }
 
+    let master = clampf(song.fx.master, 0.0, 1.0);
     let norm = if target_stem.is_some() {
-        if peak > 0.98 { 0.98 / peak } else { 1.0 }
+        let mut s = if peak > 0.98 { 0.98 / peak } else { 1.0 };
+        s *= master;
+        if peak * s > 0.98 {
+            s = 0.98 / peak;
+        }
+        s
     } else if peak > 1e-7 {
-        0.9 / peak
+        0.9 * master / peak
     } else {
         0.0
     };

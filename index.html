@@ -34,6 +34,10 @@
           <div class="fact"><span>Sortie</span><b>WAV 24 BITS</b></div>
           <div class="fact"><span>Export</span><b>STEMS · MIDI</b></div>
         </div>
+        <div class="mast-code" aria-hidden="true">
+          <span class="barcode"></span>
+          <span>MW—01 / RUST—WASM / 44K1—24BIT</span>
+        </div>
       </div>
     </div>
   </header>
@@ -115,13 +119,23 @@
           <span class="board-hint" id="board-hint">CLIQUER OUT PUIS IN POUR CÂBLER</span>
         </div>
       </div>
+      <div class="rack-tabs" id="rack-tabs" role="tablist" aria-label="Racks de la session"></div>
+      <div class="inspector" aria-live="polite">
+        <span class="inspector-tag">INFO</span>
+        <span id="inspector-text">SURVOLEZ UN BOUTON, UN JACK OU UN CÂBLE · CLIC DROIT SUR UN MODULE POUR SUIVRE SES CÂBLES</span>
+      </div>
       <div class="rack-stage" id="rack">
         <svg id="cables" class="cables" aria-hidden="true" preserveAspectRatio="none"></svg>
         <div class="modules" id="modules"></div>
       </div>
+      <div class="rack-foot" aria-hidden="true">
+        <span>MODULAWRECKED / SIGNAL PATH</span>
+        <span class="rack-ruler"></span>
+        <span>OUT ▸ IN · 6 VOIES · 16 PAS · 8 MESURES</span>
+      </div>
     </section>
 
-    <div class="lower">
+    <div class="studio">
       <section class="panel seq-panel" aria-labelledby="seq-heading">
         <div class="panel-head">
           <div class="panel-title">
@@ -141,7 +155,34 @@
           <span>CLIC : ACTIVER / COUPER</span>
           <span>MOLETTE SUR UNE NOTE : HAUTEUR</span>
           <span>ARRANGEUR : A → B → VIDE</span>
-          <span>M : COUPER · S : SOLO</span>
+          <span>M : COUPER · S : SOLO · L : VERROU</span>
+          <span>PAS BASS / LEAD + CLAVIER : ÉCRIRE UNE NOTE</span>
+        </div>
+        <div class="keys-wrap">
+          <div class="keys-head">
+            <span class="keys-title">CLAVIER / ÉCRITURE</span>
+            <span class="keys-note" id="keys-note">CLIQUEZ UN PAS BASS OU LEAD ACTIF, PUIS UNE TOUCHE</span>
+          </div>
+          <div class="keys-scroll">
+            <div class="keys" id="keys" role="group" aria-label="Clavier d’écriture des notes"></div>
+          </div>
+        </div>
+      </section>
+
+      <section class="panel arrange-panel" aria-labelledby="arrange-heading">
+        <div class="panel-head">
+          <h3 id="arrange-heading">ARRANGEUR</h3>
+          <small>8 MESURES · CLIC : A → B → VIDE · FONDU · FILTRE PAR MESURE</small>
+        </div>
+        <div class="arrange-scroll">
+          <div class="arrange-inner" id="arrange-grid"></div>
+        </div>
+        <div class="arrange-help">
+          <span><b>A</b> MOTIF PRINCIPAL</span>
+          <span><b>B</b> VARIANTE (SÉQUENCEUR A/B)</span>
+          <span><b>·</b> PARTIE MUETTE SUR LA MESURE</span>
+          <span><b>F</b> FONDU / LIAISON À L’ENTRÉE DE LA MESURE</span>
+          <span><b>FILTRE</b> BASSES, LEAD, NAPPE</span>
         </div>
       </section>
 
@@ -163,6 +204,16 @@
           <p class="cable-help">Cliquez une sortie <b>OUT</b> puis une entrée <b>IN</b>.<br>BASS / LEAD : le câble ouvre le filtre et baisse le volume.<br>PAD : pompe (ducking). KICK, CLAP, HAT : hache le volume.</p>
         </section>
 
+        <section class="panel" aria-labelledby="mix-heading">
+          <div class="panel-head">
+            <h3 id="mix-heading">MIXAGE</h3>
+            <small>VOLUME · PAN · 6 VOIES</small>
+          </div>
+          <div class="mix-list" id="mix-list"></div>
+        </section>
+      </aside>
+
+      <div class="tools">
         <section class="panel" aria-labelledby="fx-heading">
           <div class="panel-head">
             <h3 id="fx-heading">BUS &amp; EFFETS</h3>
@@ -184,6 +235,11 @@
               <input id="fx-space" data-fx="space" type="range" min="0" max="100" step="1" value="15">
               <output id="fx-space-out" for="fx-space">15</output>
             </div>
+            <div class="fx-row">
+              <label for="fx-master">MASTER</label>
+              <input id="fx-master" data-fx="master" type="range" min="0" max="100" step="1" value="100">
+              <output id="fx-master-out" for="fx-master">100</output>
+            </div>
           </div>
         </section>
 
@@ -197,7 +253,20 @@
             <button id="export-stems" class="ex-btn" type="button" title="Télécharger les 6 parties en WAV 24 bits dans un ZIP">STEMS .ZIP</button>
             <button id="export-midi" class="ex-btn" type="button" title="Télécharger le rack en MIDI (6 pistes + filtre)">MIDI .MID</button>
           </div>
-          <p class="export-note">MIX : 8 MESURES + QUEUE, NORMALISÉ 0,9<br>STEMS : 6 PISTES SÉPARÉES, MÊME DURÉE<br>MIDI : 6 PISTES, CLIPS A/B, AUTOMATISATION FILTRE</p>
+          <p class="export-note">MIX : 8 MESURES + QUEUE, NORMALISÉ 0,9 · MASTER ×100 %<br>STEMS : 6 PISTES SÉPARÉES, MÊME DURÉE<br>MIDI : 6 PISTES, CLIPS A/B, AUTOMATISATION FILTRE</p>
+        </section>
+
+        <section class="panel" aria-labelledby="project-heading">
+          <div class="panel-head">
+            <h3 id="project-heading">PROJET</h3>
+            <small>SESSION AUTO · 4 RACKS · JSON</small>
+          </div>
+          <div class="project-grid">
+            <button id="project-export" class="ex-btn" type="button" title="Télécharger la session complète (4 racks) en JSON">EXPORT .JSON</button>
+            <button id="project-import" class="ex-btn" type="button" title="Importer une session ou un rack JSON">IMPORT .JSON</button>
+            <input id="project-file" type="file" accept="application/json,.json" hidden>
+          </div>
+          <p class="export-note">SAUVEGARDE AUTOMATIQUE DANS CE NAVIGATEUR<br>EXPORT / IMPORT : SESSION COMPLÈTE, 4 RACKS MAX</p>
         </section>
 
         <section class="panel" aria-labelledby="sheet-heading">
@@ -214,30 +283,14 @@
             <div><dt>Rendu</dt><dd>WAV 24 BITS · 44,1 KHZ</dd></div>
           </dl>
         </section>
-      </aside>
+      </div>
     </div>
-
-    <section class="panel arrange-panel" aria-labelledby="arrange-heading">
-      <div class="panel-head">
-        <h3 id="arrange-heading">ARRANGEUR</h3>
-        <small>8 MESURES · CLIC : A → B → VIDE · FILTRE PAR MESURE</small>
-      </div>
-      <div class="arrange-scroll">
-        <div class="arrange-inner" id="arrange-grid"></div>
-      </div>
-      <div class="arrange-help">
-        <span><b>A</b> MOTIF PRINCIPAL</span>
-        <span><b>B</b> VARIANTE (SÉQUENCEUR A/B)</span>
-        <span><b>·</b> PARTIE MUETTE SUR LA MESURE</span>
-        <span><b>FILTRE</b> BASSES, LEAD, NAPPE</span>
-      </div>
-    </section>
   </main>
 
   <footer class="site-foot">
     <div class="wrap foot-inner">
       <span>MODULAWRECKED — OPEN SOURCE · ALTERNATIVE À MODU RAND · NON AFFILIÉ</span>
-      <span>MOTEUR RUST · WAV 24 BITS · STEMS · MIDI</span>
+      <span>MOTEUR RUST · 24 STYLES · 4 RACKS · STEMS · MIDI</span>
       <span>MIT · 2026</span>
     </div>
   </footer>
