@@ -1,0 +1,904 @@
+    els.statusText.textContent = text;
+    els.statusDot.className = 'status-dot' + (kind ? ' ' + kind : '');
+  }
+
+  function syncTransport() {
+    els.playBtn.classList.toggle('is-playing', wantPlay);
+    els.playIcon.textContent = wantPlay ? '❚❚' : '▶';
+    els.playLabel.textContent = wantPlay ? 'PAUSE' : 'LIRE';
+    els.playBtn.setAttribute('aria-label', wantPlay ? 'Mettre en pause' : 'Lire');
+    els.rack.classList.toggle('live', wantPlay);
+  }
+
+  function waitForEvent(el, name, timeout = 4000) {
+    return new Promise((resolve, reject) => {
+      let done = false;
+      const finish = (ok) => {
+        if (done) return;
+        done = true;
+        clearTimeout(timer);
+        el.removeEventListener(name, onOk);
+        el.removeEventListener('error', onErr);
+        if (ok) resolve(); else reject(new Error('média indisponible'));
+      };
+      const onOk = () => finish(true);
+      const onErr = () => finish(false);
+      const timer = setTimeout(() => finish(false), timeout);
+      el.addEventListener(name, onOk);
+      el.addEventListener('error', onErr);
+    });
+  }
+
+  async function startPlayback(offsetSec = 0) {
+    if (audio.readyState < 1) {
+      try { await waitForEvent(audio, 'loadedmetadata', 4000); } catch (_) { /* on essaie quand même */ }
+    }
+    const dur = Number.isFinite(audio.duration) && audio.duration > 0 ? audio.duration : 0;
+    if (offsetSec > 0 && dur > 0) {
+      try { audio.currentTime = Math.min(offsetSec, Math.max(0, dur - 0.06)); } catch (_) { /* ignore */ }
+    }
+    audio.loop = true;
+    await audio.play();
+    startPlayheadLoop();
+  }
+
+  function onRenderError(err) {
+    console.error(err);
+    setStatus('ERREUR', 'error');
+    if (audio.paused) wantPlay = false;
+    syncTransport();
+    toast('Rendu impossible : ' + (err && err.message ? err.message : 'erreur inconnue'), 3600);
+  }
+
+  function scheduleRender({ restart = false, delay = 120 } = {}) {
+    if (renderTimer) clearTimeout(renderTimer);
+    renderTimer = setTimeout(() => {
+      renderTimer = null;
+      performRender({ restart });
+    }, delay);
+  }
+
+  function performRender({ restart = false } = {}) {
+    const token = ++renderToken;
+    renderBusy = true;
+    if (activeController) { try { activeController.abort(); } catch (_) { /* ignore */ } }
+    const controller = new AbortController();
+    activeController = controller;
+
+    const promise = (async () => {
+      try {
+        if (restart) {
+          els.barReadout.textContent = '01';
+          applyPlayhead(-1);
+          setPlayingBar(-1);
+        }
+        const resumeAt = restart ? 0 : (audio.currentTime || 0);
+        setStatus('RENDU…', 'busy');
+        const payload = serializeState();
+        const blob = await window.ModulaEngine.render(payload, { signal: controller.signal });
+        if (token !== renderToken) return;
+
+        const oldUrl = currentUrl;
+        const url = URL.createObjectURL(blob);
+        currentUrl = url;
+        currentBlob = blob;
+        isReady = true;
+        audio.loop = true;
+        audio.src = url;
+        audio.load();
+        if (oldUrl) setTimeout(() => URL.revokeObjectURL(oldUrl), 2000);
+
+        if (audio.readyState < 1) {
+          try { await waitForEvent(audio, 'loadedmetadata', 5000); } catch (_) { /* durée inconnue */ }
+        }
+        if (token !== renderToken) return;
+
+        currentDuration = Number.isFinite(audio.duration) ? audio.duration : 0;
+        els.metaDuration.textContent = fmtSec(currentDuration || estimateDuration()) + ' S';
+        const target = stopAtZero ? 0 : resumeAt;
+        stopAtZero = false;
+
+        if (wantPlay) {
+          try {
+            await startPlayback(target);
+          } catch (err) {
+            wantPlay = false;
+            syncTransport();
+            setStatus('PRÊT');
+            toast('Lecture impossible : ' + err.message, 3600);
+            return;
+          }
+          if (token !== renderToken) return;
+          setStatus('LECTURE', 'live');
+        } else {
+          if (target > 0 && currentDuration > 0) {
+            try { audio.currentTime = Math.min(target, Math.max(0, currentDuration - 0.06)); } catch (_) { /* ignore */ }
+          }
+          setStatus('PRÊT');
+        }
+        syncTransport();
+      } catch (err) {
+        if (err && err.name === 'AbortError') return;
+        if (token !== renderToken) return;
+        onRenderError(err);
+      } finally {
+        if (token === renderToken) {
+          renderBusy = false;
+          activeController = null;
+          if (!wantPlay || audio.paused) applyPlayhead(-1);
+        }
+      }
+    })();
+    currentRenderPromise = promise;
+    return promise;
+  }
+  let currentRenderPromise = null;
+
+  async function togglePlay() {
+    if (wantPlay) {
+      wantPlay = false;
+      audio.pause();
+      syncTransport();
+      applyPlayhead(-1);
+      setPlayingBar(-1);
+      setStatus('PAUSE');
+      return;
+    }
+    wantPlay = true;
+    stopAtZero = false;
+    syncTransport();
+    if (!isReady || !currentBlob) {
+      await performRender({ restart: false });
+      return;
+    }
+    if (renderBusy || renderTimer) {
+      if (renderTimer) { clearTimeout(renderTimer); renderTimer = null; }
+      await performRender({ restart: false });
+      return;
+    }
+    try {
+      await startPlayback(audio.currentTime || 0);
+      setStatus('LECTURE', 'live');
+    } catch (err) {
+      wantPlay = false;
+      syncTransport();
+      setStatus('PRÊT');
+      toast('Lecture impossible : ' + err.message, 3600);
+    }
+  }
+
+  function stopPlayback() {
+    wantPlay = false;
+    stopAtZero = true;
+    audio.pause();
+    try { audio.currentTime = 0; } catch (_) { /* ignore */ }
+    applyPlayhead(-1);
+    setPlayingBar(-1);
+    els.barReadout.textContent = '01';
+    syncTransport();
+    setStatus('PRÊT');
+  }
+
+  // -------------------------------------------------------------------------
+  // Tête de lecture
+  // -------------------------------------------------------------------------
+
+  function stepAtTime(t) {
+    const body = bodyDuration();
+    if (!Number.isFinite(t) || t < 0 || t >= body) return -1;
+    const slot = body / (state.bars * 16);
+    return Math.floor((t % body) / slot) % 16;
+  }
+
+  function barAtTime(t) {
+    if (!Number.isFinite(t) || t <= 0) return 0;
+    const body = bodyDuration();
+    return Math.min(state.bars - 1, Math.floor(t / (body / state.bars)));
+  }
+
+  function setPlayingBar(bar) {
+    if (bar === lastBar) return;
+    lastBar = bar;
+    if (!els.arrangeGrid) return;
+    for (const el of $$('.arr-bar', els.arrangeGrid)) {
+      el.classList.toggle('live', Number(el.dataset.bar) === bar);
+    }
+  }
+
+  function applyPlayhead(step) {
+    for (const n of $$('.step.playing', els.seqInner)) n.classList.remove('playing');
+    if (step >= 0) {
+      for (const n of $$('.step[data-step="' + step + '"]', els.seqInner)) n.classList.add('playing');
+    }
+    lastStep = step;
+  }
+
+  function updatePlayhead() {
+    if (wantPlay && isReady && !audio.paused) {
+      const t = audio.currentTime;
+      applyPlayhead(stepAtTime(t));
+      const bar = barAtTime(t);
+      els.barReadout.textContent = pad2(bar + 1);
+      setPlayingBar(bar);
+    } else {
+      applyPlayhead(-1);
+      setPlayingBar(-1);
+    }
+  }
+
+  function tick() {
+    playheadRaf = null;
+    if (!wantPlay || audio.paused) return;
+    const t = audio.currentTime;
+    const step = stepAtTime(t);
+    if (step !== lastStep) applyPlayhead(step);
+    const bar = barAtTime(t);
+    els.barReadout.textContent = pad2(bar + 1);
+    setPlayingBar(bar);
+    playheadRaf = requestAnimationFrame(tick);
+  }
+
+  function startPlayheadLoop() {
+    if (playheadRaf == null) playheadRaf = requestAnimationFrame(tick);
+  }
+
+  // -------------------------------------------------------------------------
+  // Actions principales
+  // -------------------------------------------------------------------------
+
+  function partLabel(id) {
+    const p = PARTS.find((x) => x.id === id);
+    return p ? p.name : id;
+  }
+
+  function restartRender() {
+    applyPlayhead(-1);
+    setPlayingBar(-1);
+    els.barReadout.textContent = '01';
+    scheduleRender({ restart: true, delay: 0 });
+  }
+
+  function randomizeStyle(styleId) {
+    pushUndo();
+    generateTrack(styleId, newSeed());
+    syncUi();
+    restartRender();
+    toast('Nouveau rack ' + getStyle(styleId).label + '.');
+  }
+
+  function doVariation() {
+    try {
+      varyTrack();
+      patchSel = null;
+      syncUi();
+      restartRender();
+      toast('Variation du rack — même patch, nouveau rythme.');
+    } catch (err) {
+      console.error(err);
+      toast('Variation impossible : ' + err.message, 3200);
+    }
+  }
+
+  function doKnobs() {
+    try {
+      rerollKnobs();
+      syncUi();
+      scheduleRender({ restart: false, delay: 0 });
+      toast('Boutons relancés.');
+    } catch (err) {
+      console.error(err);
+      toast('Action impossible : ' + err.message, 3200);
+    }
+  }
+
+  function rerollPartUi(partId) {
+    try {
+      rerollPart(partId);
+      syncUi();
+      scheduleRender({ restart: false, delay: 0 });
+      toast(partLabel(partId) + ' relancé.');
+    } catch (err) {
+      console.error(err);
+      toast('Action impossible : ' + err.message, 3200);
+    }
+  }
+
+  function baseName() {
+    const style = getStyle(state.styleId);
+    return `modulawrecked-${style.id}-${seedHex(state.seed).replace('#', '').toLowerCase()}`;
+  }
+
+  function downloadBlob(blob, filename) {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    a.style.display = 'none';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 6000);
+  }
+
+  let exportBusy = false;
+
+  async function exportWav() {
+    try {
+      if (renderBusy && currentRenderPromise) {
+        try { await currentRenderPromise; } catch (_) { /* ignore */ }
+      }
+      if (renderTimer) {
+        clearTimeout(renderTimer);
+        renderTimer = null;
+        await performRender({ restart: false });
+      } else if (!isReady || !currentBlob) {
+        await performRender({ restart: false });
+      }
+      if (!currentBlob) throw new Error('aucun rendu disponible');
+      const name = baseName() + '.wav';
+      downloadBlob(currentBlob, name);
+      toast('Mix WAV exporté : ' + name, 3200);
+    } catch (err) {
+      console.error(err);
+      toast('Export impossible : ' + (err.message || 'erreur inconnue'), 3600);
+    }
+  }
+
+  // -------------------------------------------------------------------------
+  // Stems (ZIP de 6 WAV, sans compression) et MIDI (SMF format 1)
+  // -------------------------------------------------------------------------
+
+  const CRC_TABLE = (() => {
+    const table = new Uint32Array(256);
+    for (let n = 0; n < 256; n++) {
+      let c = n;
+      for (let k = 0; k < 8; k++) c = (c & 1) ? (0xedb88320 ^ (c >>> 1)) : (c >>> 1);
+      table[n] = c >>> 0;
+    }
+    return table;
+  })();
+
+  function crc32(bytes) {
+    let c = 0xffffffff;
+    for (let i = 0; i < bytes.length; i++) c = CRC_TABLE[(c ^ bytes[i]) & 0xff] ^ (c >>> 8);
+    return (c ^ 0xffffffff) >>> 0;
+  }
+
+  function buildZipStore(files) {
+    const enc = new TextEncoder();
+    const now = new Date();
+    const dosTime = ((now.getHours() & 0x1f) << 11) | ((now.getMinutes() & 0x3f) << 5) | ((Math.floor(now.getSeconds() / 2)) & 0x1f);
+    const dosDate = (((now.getFullYear() - 1980) & 0x7f) << 9) | (((now.getMonth() + 1) & 0x0f) << 5) | (now.getDate() & 0x1f);
+    const parts = [];
+    const central = [];
+    let offset = 0;
+    for (const file of files) {
+      const name = enc.encode(file.name);
+      const data = file.data instanceof Uint8Array ? file.data : new Uint8Array(file.data);
+      const crc = crc32(data);
+      const local = new Uint8Array(30 + name.length);
+      const lv = new DataView(local.buffer);
+      lv.setUint32(0, 0x04034b50, true);
+      lv.setUint16(4, 20, true);
+      lv.setUint16(6, 0x0800, true);
+      lv.setUint16(8, 0, true);
+      lv.setUint16(10, dosTime, true);
+      lv.setUint16(12, dosDate, true);
+      lv.setUint32(14, crc, true);
+      lv.setUint32(18, data.length, true);
+      lv.setUint32(22, data.length, true);
+      lv.setUint16(26, name.length, true);
+      lv.setUint16(28, 0, true);
+      local.set(name, 30);
+      parts.push(local, data);
+      const cd = new Uint8Array(46 + name.length);
+      const cv = new DataView(cd.buffer);
+      cv.setUint32(0, 0x02014b50, true);
+      cv.setUint16(4, 20, true);
+      cv.setUint16(6, 20, true);
+      cv.setUint16(8, 0x0800, true);
+      cv.setUint16(10, 0, true);
+      cv.setUint16(12, dosTime, true);
+      cv.setUint16(14, dosDate, true);
+      cv.setUint32(16, crc, true);
+      cv.setUint32(20, data.length, true);
+      cv.setUint32(24, data.length, true);
+      cv.setUint16(28, name.length, true);
+      cv.setUint16(30, 0, true);
+      cv.setUint16(32, 0, true);
+      cv.setUint16(34, 0, true);
+      cv.setUint16(36, 0, true);
+      cv.setUint32(38, 0, true);
+      cv.setUint32(42, offset, true);
+      cd.set(name, 46);
+      central.push(cd);
+      offset += local.length + data.length;
+    }
+    const centralSize = central.reduce((sum, c) => sum + c.length, 0);
+    const eocd = new Uint8Array(22);
+    const ev = new DataView(eocd.buffer);
+    ev.setUint32(0, 0x06054b50, true);
+    ev.setUint16(4, 0, true);
+    ev.setUint16(6, 0, true);
+    ev.setUint16(8, files.length, true);
+    ev.setUint16(10, files.length, true);
+    ev.setUint32(12, centralSize, true);
+    ev.setUint32(16, offset, true);
+    ev.setUint16(20, 0, true);
+    return new Blob([...parts, ...central, eocd], { type: 'application/zip' });
+  }
+
+  async function exportStems() {
+    if (exportBusy) { toast('Export déjà en cours.', 2000); return; }
+    exportBusy = true;
+    const btns = [els.exportStemsBtn, els.exportMix, els.exportMidiBtn].filter(Boolean);
+    btns.forEach((b) => { b.disabled = true; });
+    try {
+      const base = serializeState();
+      const nameBase = baseName();
+      const files = [];
+      for (let i = 0; i < PARTS.length; i++) {
+        const p = PARTS[i];
+        setStatus(`STEM ${i + 1}/6…`, 'busy');
+        const blob = await window.ModulaEngine.render(Object.assign({}, base, { stem: p.id }));
+        const data = new Uint8Array(await blob.arrayBuffer());
+        files.push({ name: `${pad2(i + 1)}-${p.id}.wav`, data });
+      }
+      const zip = buildZipStore(files);
+      downloadBlob(zip, nameBase + '-stems.zip');
+      toast('Stems exportés : 6 pistes WAV 24 bits dans un ZIP.', 3200);
+      const live = wantPlay && isReady && !audio.paused;
+      setStatus(live ? 'LECTURE' : 'PRÊT', live ? 'live' : '');
+    } catch (err) {
+      console.error(err);
+      onRenderError(err);
+      toast('Export des stems impossible : ' + (err.message || 'erreur inconnue'), 3600);
+    } finally {
+      exportBusy = false;
+      btns.forEach((b) => { b.disabled = false; });
+    }
+  }
+
+  function mwMidi() {
+    const PPQ = 480;
+    const STEP = 120;
+    const BAR = STEP * 16;
+    const vlq = (n) => {
+      let v = Math.max(0, Math.round(n));
+      const bytes = [v & 0x7f];
+      v = Math.floor(v / 128);
+      while (v > 0) { bytes.unshift((v & 0x7f) | 0x80); v = Math.floor(v / 128); }
+      return bytes;
+    };
+    const enc = new TextEncoder();
+    const chunk = (id, data) => {
+      const out = new Uint8Array(8 + data.length);
+      for (let i = 0; i < 4; i++) out[i] = id.charCodeAt(i);
+      new DataView(out.buffer).setUint32(4, data.length, false);
+      out.set(data, 8);
+      return out;
+    };
+    const trackChunk = (events) => {
+      events.sort((a, b) => a.tick - b.tick);
+      const data = [];
+      let last = 0;
+      for (const ev of events) {
+        const delta = Math.max(0, Math.round(ev.tick) - last);
+        data.push(...vlq(delta), ...ev.bytes);
+        last += delta;
+      }
+      data.push(...vlq(0), 0xff, 0x2f, 0x00);
+      return chunk('MTrk', new Uint8Array(data));
+    };
+    const nameEvent = (name) => {
+      const bytes = Array.from(enc.encode(name));
+      return [0xff, 0x03, ...vlq(bytes.length), ...bytes];
+    };
+    const anySolo = PARTS.some((p) => state.parts[p.id].solo);
+    const tempo = Math.round(60000000 / clamp(Number(state.bpm) || 120, 40, 240));
+    const tracks = [];
+    {
+      const ev = [];
+      ev.push({ tick: 0, bytes: nameEvent('ModulaWrecked') });
+      ev.push({ tick: 0, bytes: [0xff, 0x51, 0x03, (tempo >> 16) & 0xff, (tempo >> 8) & 0xff, tempo & 0xff] });
+      ev.push({ tick: 0, bytes: [0xff, 0x58, 0x04, 0x04, 0x02, 0x18, 0x08] });
+      tracks.push(trackChunk(ev));
+    }
+    const DEFS = {
+      kick: { ch: 9, drum: 36, gate: 0.5, swing: false },
+      clap: { ch: 9, drum: 39, gate: 0.5, swing: true },
+      hat: { ch: 9, drum: 42, gate: 0.5, swing: true },
+      bass: { ch: 0, gate: null, swing: true },
+      lead: { ch: 1, gate: null, swing: true },
+      pad: { ch: 2, gate: null, swing: false },
+    };
+    for (const p of PARTS) {
+      const st = state.parts[p.id];
+      const def = DEFS[p.id];
+      const events = [];
+      events.push({ tick: 0, bytes: nameEvent(`MW ${p.name}`) });
+      const program = p.id === 'bass' ? 38 : (p.id === 'lead' ? 80 : (p.id === 'pad' ? 89 : 0));
+      events.push({ tick: 0, bytes: [0xc0 + def.ch, program] });
+      const audible = st.active && (anySolo ? st.solo : !st.muted);
+      if (audible) {
+        const row = state.arrange[p.id] || Array(state.bars).fill(1);
+        const gateSteps = def.drum ? def.gate : clamp(Number(st.params.gate) || 0.8, 0.2, 16);
+        for (let bar = 0; bar < state.bars; bar++) {
+          const clip = clamp(Math.round(Number(row[bar] ?? 1)), 0, 2);
+          if (clip === 0) continue;
+          const steps = clip === 2 ? (st.stepsB || st.steps) : st.steps;
+          const barTick = bar * BAR;
+          if (!def.drum) {
+            const cc = Math.round(clamp(Number(state.automation[bar] ?? 0.5), 0, 1) * 127);
+            events.push({ tick: barTick, bytes: [0xb0 + def.ch, 74, cc] });
+          }
+          for (let s = 0; s < 16; s++) {
+            const cell = steps[s];
+            if (!cell || !cell.on) continue;
+            const jitter = def.swing && s % 2 === 1 ? state.swing * 0.32 * STEP : 0;
+            const tick = Math.round(barTick + s * STEP + jitter);
+            if (def.drum) {
+              const note = p.id === 'hat' ? (cell.open ? 46 : 42) : def.drum;
+              const vel = p.id === 'hat' ? (cell.accent ? 108 : 84) : (cell.accent ? 118 : 92);
+              events.push({ tick, bytes: [0x90 + def.ch, note, vel] });
+              events.push({ tick: tick + Math.max(30, Math.round(STEP * gateSteps)), bytes: [0x80 + def.ch, note, 0] });
+            } else if (p.id === 'pad') {
+              const dur = Math.max(1, Math.round(gateSteps * STEP));
+              const chord = Array.isArray(cell.chord) && cell.chord.length ? cell.chord : defaultPadChord(s);
+              for (const iv of chord.slice(0, 6)) {
+                const note = clamp(Math.round(st.root + iv), 0, 127);
+                events.push({ tick, bytes: [0x90 + def.ch, note, cell.accent ? 104 : 82] });
+                events.push({ tick: tick + dur, bytes: [0x80 + def.ch, note, 0] });
+              }
+            } else {
+              const note = clamp(Math.round(st.root + (cell.note | 0)), 0, 127);
+              const dur = Math.max(1, Math.round(gateSteps * STEP));
+              const vel = cell.accent ? 118 : 92;
+              events.push({ tick, bytes: [0x90 + def.ch, note, vel] });
+              events.push({ tick: tick + dur, bytes: [0x80 + def.ch, note, 0] });
+            }
+          }
+        }
+      }
+      tracks.push(trackChunk(events));
+    }
+    const header = new Uint8Array(14);
+    header.set([0x4d, 0x54, 0x68, 0x64], 0);
+    const hv = new DataView(header.buffer);
+    hv.setUint32(4, 6, false);
+    hv.setUint16(8, 1, false);
+    hv.setUint16(10, tracks.length, false);
+    hv.setUint16(12, PPQ, false);
+    const total = header.length + tracks.reduce((sum, t) => sum + t.length, 0);
+    const out = new Uint8Array(total);
+    let pos = 0;
+    out.set(header, pos); pos += header.length;
+    for (const t of tracks) { out.set(t, pos); pos += t.length; }
+    return out;
+  }
+
+  function exportMidi() {
+    try {
+      const bytes = mwMidi();
+      const name = baseName() + '.mid';
+      downloadBlob(new Blob([bytes], { type: 'audio/midi' }), name);
+      toast('MIDI exporté : ' + name, 3200);
+    } catch (err) {
+      console.error(err);
+      toast('Export MIDI impossible : ' + (err.message || 'erreur inconnue'), 3600);
+    }
+  }
+
+  function setBpmValue(nextBpm, { fromInput = false } = {}) {
+    const bpm = clamp(Math.round(Number(nextBpm) || state.bpm), 50, 190);
+    if (bpm !== state.bpm) {
+      pushUndo();
+      state.bpm = bpm;
+      els.metaTempo.textContent = bpm + ' BPM';
+      scheduleRender({ restart: wantPlay, delay: fromInput ? 80 : 180 });
+    }
+    if (!fromInput || Number(els.bpmInput.value) !== bpm) els.bpmInput.value = String(bpm);
+  }
+
+  // -------------------------------------------------------------------------
+  // Événements
+  // -------------------------------------------------------------------------
+
+  function bindEvents() {
+    els.playBtn.addEventListener('click', () => { togglePlay().catch((err) => onRenderError(err)); });
+    els.stopBtn.addEventListener('click', stopPlayback);
+
+    els.bpmDown.addEventListener('click', () => setBpmValue(state.bpm - 1));
+    els.bpmUp.addEventListener('click', () => setBpmValue(state.bpm + 1));
+    els.bpmInput.addEventListener('change', () => setBpmValue(els.bpmInput.value, { fromInput: true }));
+    els.bpmInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') { e.preventDefault(); els.bpmInput.blur(); }
+    });
+
+    els.randomBtn.addEventListener('click', () => randomizeStyle(state.styleId));
+    els.variationBtn.addEventListener('click', doVariation);
+    els.knobsBtn.addEventListener('click', doKnobs);
+    els.undo.addEventListener('click', undoAction);
+    els.exportBtn.addEventListener('click', () => { exportWav(); });
+    if (els.exportMix) els.exportMix.addEventListener('click', () => { exportWav(); });
+    if (els.exportStemsBtn) els.exportStemsBtn.addEventListener('click', () => { exportStems(); });
+    if (els.exportMidiBtn) els.exportMidiBtn.addEventListener('click', () => { exportMidi(); });
+
+    els.modules.addEventListener('click', (e) => {
+      const jack = e.target.closest('.jack');
+      if (jack) handleJackClick(jack);
+    });
+    els.rack.addEventListener('click', (e) => {
+      if (!patchSel || e.target.closest('.jack')) return;
+      patchSel = null;
+      updatePatchUi();
+    });
+    if (els.cableList) {
+      els.cableList.addEventListener('click', (e) => {
+        const btn = e.target.closest('.cable-del');
+        if (!btn) return;
+        removeCableAt(Number(btn.dataset.cable));
+      });
+    }
+    if (els.patToggle) {
+      els.patToggle.addEventListener('click', (e) => {
+        const btn = e.target.closest('.pat-btn');
+        if (!btn) return;
+        const next = btn.dataset.pattern === 'B' ? 'B' : 'A';
+        if (next === editPattern) return;
+        editPattern = next;
+        renderSequencer();
+        toast(next === 'B' ? 'Motif B affiché : modifiez la variante.' : 'Motif A affiché : modifiez le motif principal.');
+      });
+    }
+    if (els.arrangeGrid) {
+      els.arrangeGrid.addEventListener('click', (e) => {
+        const btn = e.target.closest('.clip[data-part]');
+        if (!btn) return;
+        const id = btn.dataset.part;
+        const bar = Number(btn.dataset.bar);
+        const st = state.parts[id];
+        if (!st) return;
+        if (!st.active) { toast(`${partLabel(id)} est hors circuit : réactivez-le dans PARTIES.`, 2600); return; }
+        if (!Array.isArray(state.arrange[id])) state.arrange[id] = Array(state.bars).fill(1);
+        const row = state.arrange[id];
+        const cur = clamp(Math.round(Number(row[bar] ?? 1)), 0, 2);
+        pushUndo();
+        row[bar] = cur === 1 ? 2 : (cur === 2 ? 0 : 1);
+        syncUi();
+        scheduleRender({ restart: false, delay: 50 });
+      });
+      let autoTouched = false;
+      els.arrangeGrid.addEventListener('input', (e) => {
+        const input = e.target.closest('input[data-auto]');
+        if (!input) return;
+        const idx = Number(input.dataset.auto);
+        if (!Number.isInteger(idx) || idx < 0 || idx >= state.bars) return;
+        const val = clamp(Math.round(Number(input.value) || 0), 0, 100);
+        if (!autoTouched) { pushUndo(); autoTouched = true; }
+        state.automation[idx] = val / 100;
+        const out = input.parentElement && input.parentElement.querySelector('output');
+        if (out) out.textContent = pad2(val);
+        scheduleRender({ restart: false, delay: 140 });
+      });
+      els.arrangeGrid.addEventListener('change', (e) => {
+        if (!e.target.closest('input[data-auto]')) return;
+        autoTouched = false;
+        scheduleRender({ restart: false, delay: 20 });
+      });
+    }
+
+    els.partList.addEventListener('click', (e) => {
+      const btn = e.target.closest('button[data-act]');
+      if (!btn) return;
+      const id = btn.dataset.part;
+      const act = btn.dataset.act;
+      const st = state.parts[id];
+      if (!st) return;
+      if (act === 'reroll') { rerollPartUi(id); return; }
+      pushUndo();
+      if (act === 'toggle') {
+        st.active = !st.active;
+        if (st.active) {
+          ensureArrangementActive(id);
+          if (id === 'pad') {
+            for (const arr of [st.steps, st.stepsB]) {
+              if (!arr) continue;
+              if (!arr.some((x) => x.on && Array.isArray(x.chord) && x.chord.length)) {
+                const idx = arr === st.stepsB ? 8 : 0;
+                arr[idx].on = true;
+                arr[idx].chord = defaultPadChord(idx);
+              }
+            }
+          }
+        }
+      } else if (act === 'mute') {
+        st.muted = !st.muted;
+        if (st.muted) st.solo = false;
+      } else if (act === 'solo') {
+        st.solo = !st.solo;
+        if (st.solo) st.muted = false;
+      }
+      syncUi();
+      scheduleRender({ restart: false, delay: 40 });
+    });
+
+    els.seqInner.addEventListener('click', (e) => {
+      const btn = e.target.closest('.step');
+      if (!btn) return;
+      const id = btn.dataset.part;
+      const idx = Number(btn.dataset.step);
+      const st = state.parts[id];
+      const steps = st && patternSteps(st);
+      const cell = steps && steps[idx];
+      if (!cell) return;
+      pushUndo();
+      if (id === 'pad') {
+        if (cell.on) {
+          cell.on = false;
+        } else {
+          cell.on = true;
+          if (!Array.isArray(cell.chord) || !cell.chord.length) cell.chord = defaultPadChord(idx);
+        }
+      } else {
+        cell.on = !cell.on;
+        if (cell.on) {
+          if (!Number.isFinite(cell.note)) cell.note = 0;
+          if (id === 'hat') { cell.open = false; cell.accent = false; }
+        }
+      }
+      if (!st.active) {
+        st.active = true;
+        ensureArrangementActive(id);
+      }
+      syncUi();
+      scheduleRender({ restart: false, delay: 50 });
+    });
+
+    els.seqInner.addEventListener('wheel', (e) => {
+      const btn = e.target.closest('.step');
+      if (!btn) return;
+      const id = btn.dataset.part;
+      if (id !== 'bass' && id !== 'lead') return;
+      const idx = Number(btn.dataset.step);
+      const st = state.parts[id];
+      const steps = st && patternSteps(st);
+      const cell = steps && steps[idx];
+      if (!cell || !cell.on) return;
+      e.preventDefault();
+      pushUndo();
+      cell.note = clamp(cell.note + (e.deltaY < 0 ? 1 : -1), -12, 24);
+      syncUi();
+      scheduleRender({ restart: false, delay: 90 });
+    }, { passive: false });
+
+    els.seqInner.addEventListener('keydown', (e) => {
+      if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
+      const btn = e.target.closest('.step');
+      if (!btn) return;
+      const id = btn.dataset.part;
+      if (id !== 'bass' && id !== 'lead') return;
+      const idx = Number(btn.dataset.step);
+      const st = state.parts[id];
+      const steps = st && patternSteps(st);
+      const cell = steps && steps[idx];
+      if (!cell || !cell.on) return;
+      e.preventDefault();
+      e.stopPropagation();
+      pushUndo();
+      const delta = (e.key === 'ArrowUp' ? 1 : -1) * (e.shiftKey ? 12 : 1);
+      cell.note = clamp(cell.note + delta, -12, 24);
+      syncUi();
+      const nextBtn = els.seqInner.querySelector('.step[data-part="' + id + '"][data-step="' + idx + '"]');
+      if (nextBtn) nextBtn.focus({ preventScroll: true });
+      scheduleRender({ restart: false, delay: 80 });
+    });
+
+    const fxTouched = new Set();
+    for (const key of ['drive', 'delay', 'space']) {
+      const input = $('#fx-' + key);
+      if (!input) continue;
+      input.addEventListener('input', () => {
+        const pct = clamp(Number(input.value) || 0, 0, 100);
+        if (!fxTouched.has(key)) { pushUndo(); fxTouched.add(key); }
+        state.fx[key] = pct / 100;
+        input.style.setProperty('--fill', pct + '%');
+        const out = $('#fx-' + key + '-out');
+        if (out) out.textContent = pad2(pct);
+        scheduleRender({ restart: false, delay: 140 });
+      });
+      input.addEventListener('change', () => {
+        fxTouched.delete(key);
+        scheduleRender({ restart: false, delay: 20 });
+      });
+    }
+
+    document.addEventListener('keydown', (e) => {
+      const t = e.target;
+      const tag = t && t.tagName;
+      const inputType = tag === 'INPUT' ? (t.type || '').toLowerCase() : '';
+      const textEntry = tag === 'TEXTAREA' || tag === 'SELECT' || (tag === 'INPUT' && !['range', 'checkbox', 'radio', 'button'].includes(inputType)) || (t && t.isContentEditable);
+      if (textEntry) return;
+      const mod = e.metaKey || e.ctrlKey;
+      const key = (e.key || '').toLowerCase();
+
+      if (e.code === 'Space' && !mod && !e.altKey) {
+        e.preventDefault();
+        if (!e.repeat) togglePlay().catch((err) => onRenderError(err));
+        return;
+      }
+      if (mod && key === 's') {
+        e.preventDefault();
+        if (!e.repeat) exportWav();
+        return;
+      }
+      if (mod && key === 'z' && !e.shiftKey) {
+        e.preventDefault();
+        if (!e.repeat) undoAction();
+        return;
+      }
+      if (mod || e.altKey || e.repeat) return;
+      if (key === 'r') { e.preventDefault(); randomizeStyle(state.styleId); }
+      else if (key === 'v') { e.preventDefault(); doVariation(); }
+      else if (key === 'k') { e.preventDefault(); doKnobs(); }
+      else if (key === 'z') { e.preventDefault(); undoAction(); }
+    });
+
+    window.addEventListener('resize', () => requestAnimationFrame(drawCables));
+    if ('ResizeObserver' in window) {
+      const ro = new ResizeObserver(() => requestAnimationFrame(drawCables));
+      ro.observe(els.rack);
+      ro.observe(els.modules);
+    }
+    if (document.fonts && document.fonts.ready) {
+      document.fonts.ready.then(() => drawCables()).catch(() => {});
+    }
+  }
+
+  // -------------------------------------------------------------------------
+  // Démarrage
+  // -------------------------------------------------------------------------
+
+  async function init() {
+    buildStyleChips();
+    buildModules();
+    bindEvents();
+    generateTrack('techno', newSeed());
+    syncUi();
+    syncTransport();
+    updateUndoButton();
+    setStatus('PRÊT');
+    try {
+      if (window.ModulaEngine) await window.ModulaEngine.warm();
+      await performRender({ restart: true });
+    } catch (err) {
+      onRenderError(err);
+    }
+  }
+
+  window.__modulaWrecked = {
+    getState: () => state,
+    getAudio: () => audio,
+    serializeState,
+    performRender,
+    exportWav,
+    exportStems,
+    exportMidi,
+    buildZipStore,
+    buildMidi: mwMidi,
+    addOrRemoveCable,
+    isPlaying: () => wantPlay && !audio.paused,
+    isRendering: () => renderBusy,
+    getBlobSize: () => (currentBlob ? currentBlob.size : 0),
+    getEngineMode: () => (window.ModulaEngine ? window.ModulaEngine.mode() : null),
+    getPattern: () => editPattern,
+    getPatchSel: () => patchSel,
+    setPattern: (p) => { editPattern = p === 'B' ? 'B' : 'A'; renderSequencer(); },
+  };
+
+  init().catch((err) => {
+    console.error(err);
+    setStatus('ERREUR', 'error');
+    toast('Démarrage impossible : ' + ((err && err.message) || 'erreur inconnue'), 4000);
+  });
+})();

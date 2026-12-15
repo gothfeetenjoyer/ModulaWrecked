@@ -1,0 +1,34 @@
+name: Assemble app.js (temporary)
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'app.js.part1'
+      - 'app.js.part2'
+      - 'app.js.part3'
+      - '.github/workflows/assemble.yml'
+
+permissions:
+  contents: write
+
+jobs:
+  assemble:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Assemble app.js and remove parts
+        run: |
+          set -euo pipefail
+          test -f app.js.part1
+          test -f app.js.part2
+          test -f app.js.part3
+          cat app.js.part1 app.js.part2 app.js.part3 > app.js
+          rm -f app.js.part1 app.js.part2 app.js.part3
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add app.js
+          git add -u
+          git commit -m "Assemble app.js from temporary parts"
+          git push
