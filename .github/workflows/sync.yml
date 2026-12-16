@@ -15,7 +15,7 @@ jobs:
           ref: main
       - name: Download and extract archive
         run: |
-          curl -fsSL "https://tmpfiles.org/dl/wBAC262dQTOk/mw130.tar.xz" -o /tmp/mw.tar.xz
+          curl -fsSL "https://tmpfiles.org/dl/1797448498.3d267a85149240be/wBAC262dQTOk/mw130.tar.xz" -o /tmp/mw.tar.xz
           echo "7160bc27b197238eb916cf72883bba9c4065042482fa24abfe32c5c238c4f670  /tmp/mw.tar.xz" | sha256sum -c -
           tar -xJf /tmp/mw.tar.xz -C .
           git rm -f .github/workflows/sync.yml
