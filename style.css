@@ -872,19 +872,21 @@ kbd {
   border-right: 1.5px solid var(--paper);
 }
 
+/* Les câbles passent au-dessus des modules, dans les couloirs entre les cartes
+   et la gouttière basse, pour rester visibles sans masquer les boutons. */
 .cables {
   position: absolute;
   inset: 0;
-  z-index: 1;
+  z-index: 4;
   width: 100%;
   height: 100%;
   overflow: visible;
   pointer-events: none;
 }
 
-/* Les prises (points de connexion) restent visibles au-dessus des modules. */
+/* Les prises (points de connexion) restent visibles au-dessus des câbles. */
 .cables-top {
-  z-index: 4;
+  z-index: 6;
 }
 
 .modules {
@@ -2582,6 +2584,8 @@ kbd {
 @media (max-width: 1020px) {
   .modules {
     grid-template-columns: repeat(3, minmax(0, 1fr));
+    column-gap: 14px;
+    row-gap: 18px;
   }
   .module-name {
     font-size: clamp(22px, 2.9vw, 27px);
@@ -2718,7 +2722,8 @@ kbd {
   }
   .modules {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 8px;
+    column-gap: 14px;
+    row-gap: 18px;
   }
   .rack-stage {
     padding: 12px 8px 72px;

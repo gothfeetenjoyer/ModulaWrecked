@@ -82,7 +82,7 @@ cp target/wasm32-unknown-unknown/release/modulawrecked.wasm engine.wasm
 
 ## 4. Les câbles sont actifs
 
-Chaque module a une entrée **IN** et une sortie **OUT** bien visibles en bas de sa carte. Les prises sont agrandies et les connecteurs restent visibles sur les jacks. Les câbles passent dans un **bus en bas du rack** (gouttière dédiée), derrière les modules : ils ne recouvrent jamais les boutons. Gaine noire épaisse, âme claire, connecteurs aux deux bouts et **étiquettes numérotées** alignées dans la gouttière, reprises dans la liste **CÂBLAGES**. Pendant la lecture, un flux animé parcourt les câbles.
+Chaque module a une entrée **IN** et une sortie **OUT** bien visibles en bas de sa carte. Les prises sont agrandies et les connecteurs restent visibles sur les jacks. Les câbles sont **tracés au-dessus des modules** : ils descendent de la prise, circulent dans les **couloirs entre les cartes** puis dans le **bus en bas du rack** (gouttière dédiée), et remontent vers la prise d’entrée. Le trajet évite le corps des modules : les boutons ne sont jamais recouverts. Gaine noire épaisse, âme claire, connecteurs aux deux bouts et **étiquettes numérotées** alignées dans la gouttière, reprises dans la liste **CÂBLAGES**. Pendant la lecture, un flux animé parcourt les câbles.
 
 - Cliquez **OUT** sur le module source, puis **IN** sur le module destination. On peut aussi commencer par **IN** puis finir par **OUT**. Les prises sélectionnées et les prises candidates clignotent.
 - Recliquer sur le même jack annule la sélection ; cliquer à côté annule aussi.

@@ -1641,6 +1641,40 @@
     if (document.activeElement !== els.bpmInput) els.bpmInput.value = String(state.bpm);
   }
 
+  function roundedCablePath(points, radius) {
+    const pts = [];
+    for (const pt of points) {
+      const last = pts[pts.length - 1];
+      if (!last || Math.abs(pt[0] - last[0]) > 0.6 || Math.abs(pt[1] - last[1]) > 0.6) pts.push(pt);
+    }
+    if (pts.length < 2) return '';
+    let d = `M ${pts[0][0].toFixed(1)} ${pts[0][1].toFixed(1)}`;
+    for (let k = 1; k < pts.length - 1; k++) {
+      const prev = pts[k - 1];
+      const cur = pts[k];
+      const next = pts[k + 1];
+      const v1x = prev[0] - cur[0];
+      const v1y = prev[1] - cur[1];
+      const v2x = next[0] - cur[0];
+      const v2y = next[1] - cur[1];
+      const l1 = Math.hypot(v1x, v1y);
+      const l2 = Math.hypot(v2x, v2y);
+      const rr = Math.min(radius, l1 / 2, l2 / 2);
+      if (rr < 0.6) {
+        d += ` L ${cur[0].toFixed(1)} ${cur[1].toFixed(1)}`;
+        continue;
+      }
+      const ax = cur[0] + (v1x / l1) * rr;
+      const ay = cur[1] + (v1y / l1) * rr;
+      const bx = cur[0] + (v2x / l2) * rr;
+      const by = cur[1] + (v2y / l2) * rr;
+      d += ` L ${ax.toFixed(1)} ${ay.toFixed(1)} Q ${cur[0].toFixed(1)} ${cur[1].toFixed(1)} ${bx.toFixed(1)} ${by.toFixed(1)}`;
+    }
+    const end = pts[pts.length - 1];
+    d += ` L ${end[0].toFixed(1)} ${end[1].toFixed(1)}`;
+    return d;
+  }
+
   function drawCables() {
     if (!els.cables || !state.cables) return;
     const stage = els.rack;
@@ -1661,6 +1695,41 @@
     const gutterTop = h - padBottom;
     const tagY = h - 18;
     const total = state.cables.length;
+    const cols = Math.max(1, (getComputedStyle(els.modules).gridTemplateColumns || '').split(' ').filter(Boolean).length);
+    const rows = Math.ceil(PARTS.length / cols);
+    const lastRow = rows - 1;
+    const cardGeo = cards.map((card) => {
+      if (!card) return null;
+      const cr = card.getBoundingClientRect();
+      return { left: cr.left - r.left, right: cr.right - r.left, top: cr.top - r.top, bottom: cr.bottom - r.top };
+    });
+    // Centres des couloirs entre colonnes et entre rangées : les câbles y circulent
+    // au-dessus des modules sans jamais recouvrir un bouton.
+    const colGapX = [];
+    for (let c = 0; c < cols - 1; c++) {
+      let rightEdge = -Infinity;
+      let leftEdge = Infinity;
+      for (let idx = 0; idx < PARTS.length; idx++) {
+        const g = cardGeo[idx];
+        if (!g) continue;
+        if (idx % cols === c) rightEdge = Math.max(rightEdge, g.right);
+        if (idx % cols === c + 1) leftEdge = Math.min(leftEdge, g.left);
+      }
+      colGapX[c] = isFinite(rightEdge) && isFinite(leftEdge) ? (rightEdge + leftEdge) / 2 : 0;
+    }
+    const rowGapY = [];
+    for (let rr = 0; rr < lastRow; rr++) {
+      let bottomEdge = -Infinity;
+      let topEdge = Infinity;
+      for (let idx = 0; idx < PARTS.length; idx++) {
+        const g = cardGeo[idx];
+        if (!g) continue;
+        const rowIdx = Math.floor(idx / cols);
+        if (rowIdx === rr) bottomEdge = Math.max(bottomEdge, g.bottom);
+        if (rowIdx === rr + 1) topEdge = Math.min(topEdge, g.top);
+      }
+      rowGapY[rr] = isFinite(bottomEdge) && isFinite(topEdge) ? (bottomEdge + topEdge) / 2 : 0;
+    }
     let svg = '';
     let top = '';
     state.cables.forEach(([a, b], i) => {
@@ -1676,18 +1745,44 @@
       const y1 = ra.top + ra.height / 2 - r.top;
       const x2 = rb.left + rb.width / 2 - r.left;
       const y2 = rb.top + rb.height / 2 - r.top;
-      // Câble en « bus » : descente depuis la prise, passage dans la gouttière
-      // basse du rack (derrière les modules), remontée vers la prise d'entrée.
       const laneY = Math.min(h - 34, gutterTop + 10 + (i % 3) * 6);
-      const dx = Math.abs(x2 - x1);
-      const dir = x2 >= x1 ? 1 : -1;
-      const rr = Math.min(18, Math.max(4, dx / 2), Math.max(4, laneY - Math.max(y1, y2) - 4));
-      let d;
-      if (dx < 3) {
-        d = `M ${x1.toFixed(1)} ${y1.toFixed(1)} L ${x2.toFixed(1)} ${y2.toFixed(1)}`;
+      const srcRow = Math.floor(a / cols);
+      const srcCol = a % cols;
+      const tgtRow = Math.floor(b / cols);
+      const tgtCol = b % cols;
+      const pts = [[x1, y1]];
+      let srcChannel = x1;
+      let srcGapY = laneY;
+      if (srcRow < lastRow && colGapX.length) {
+        srcChannel = srcCol < cols - 1 ? colGapX[srcCol] : colGapX[cols - 2];
+        srcGapY = rowGapY[srcRow];
+        pts.push([x1, srcGapY]);
+        pts.push([srcChannel, srcGapY]);
       } else {
-        d = `M ${x1.toFixed(1)} ${y1.toFixed(1)} L ${x1.toFixed(1)} ${(laneY - rr).toFixed(1)} Q ${x1.toFixed(1)} ${laneY.toFixed(1)} ${(x1 + dir * rr).toFixed(1)} ${laneY.toFixed(1)} L ${(x2 - dir * rr).toFixed(1)} ${laneY.toFixed(1)} Q ${x2.toFixed(1)} ${laneY.toFixed(1)} ${x2.toFixed(1)} ${(laneY - rr).toFixed(1)} L ${x2.toFixed(1)} ${y2.toFixed(1)}`;
+        pts.push([x1, laneY]);
       }
+      const tgtChannel = tgtCol > 0 ? colGapX[tgtCol - 1] : colGapX[0];
+      const shortcut = tgtRow < lastRow && srcRow < lastRow && colGapX.length &&
+        Math.abs(rowGapY[srcRow] - rowGapY[tgtRow]) < 1 && Math.abs(srcChannel - tgtChannel) < 1;
+      if (tgtRow < lastRow && colGapX.length) {
+        const tgtGapY = rowGapY[tgtRow];
+        if (shortcut) {
+          while (pts.length > 2) pts.pop();
+          pts.push([x2, tgtGapY]);
+          pts.push([x2, y2]);
+        } else {
+          pts.push([srcChannel, laneY]);
+          pts.push([tgtChannel, laneY]);
+          pts.push([tgtChannel, tgtGapY]);
+          pts.push([x2, tgtGapY]);
+          pts.push([x2, y2]);
+        }
+      } else {
+        pts.push([srcChannel, laneY]);
+        pts.push([x2, laneY]);
+        pts.push([x2, y2]);
+      }
+      const d = roundedCablePath(pts, 9);
       const same = selected >= 0 && (a === selected || b === selected);
       const traced = tracing >= 0 && (a === tracing || b === tracing);
       const hot = same || traced || hoverCable === i;
