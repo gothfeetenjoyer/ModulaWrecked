@@ -34,7 +34,7 @@ jobs:
       - name: Prepare static site
         run: |
           mkdir -p _site
-          cp index.html style.css app.js engine.js engine.wasm .nojekyll _site/
+          cp index.html style.css app.js engine.js engine-worker.js engine.wasm .nojekyll _site/
 
       - name: Configure Pages
         uses: actions/configure-pages@v5
