@@ -1,6 +1,6 @@
 # ModulaWrecked
 
-**Alternative open source à Modu Rand** — générateur de racks modulaires aléatoires, câbles actifs, arrangeur 8 mesures avec fondus, 24 styles, 4 racks en onglets, mixage, stems WAV 24 bits et export MIDI. Moteur Rust, interface noir et blanc technique, aucune image.
+**Alternative open source à Modu Rand** — générateur de racks modulaires aléatoires, câbles actifs, arrangeur 8 mesures avec fondus, 24 styles, 4 racks en onglets, mixage, stems WAV 24 bits et export MIDI. Moteur Rust, lecture continue sans coupure pendant les modifications, interface noir et blanc technique, aucune image.
 
 - **Version en ligne (PC et téléphone) :** https://gothfeetenjoyer.github.io/ModulaWrecked/
 - **Code source :** https://github.com/gothfeetenjoyer/ModulaWrecked
@@ -14,6 +14,7 @@
 Ouvrez https://gothfeetenjoyer.github.io/ModulaWrecked/ depuis n’importe quel navigateur récent, sur ordinateur ou téléphone.
 
 - L’interface est statique (HTML/CSS/JS) et le **même moteur Rust** que la version locale est compilé en **WebAssembly** (`engine.wasm`).
+- Le rendu WebAssembly tourne dans un **Web Worker** (`engine-worker.js`) : l’interface reste fluide pendant le calcul. La lecture utilise **Web Audio** : chaque nouveau rendu est fondu enchaîné avec le son en cours, à la même position musicale. Modifier un bouton, un pas, un câble, le tempo ou changer de rack **ne coupe jamais la lecture**.
 - Tout le calcul audio se fait **dans votre navigateur** : aucun son n’est envoyé sur un serveur, aucun compte n’est nécessaire.
 - Le site est hébergé gratuitement par **GitHub Pages**. À chaque envoi sur la branche `main`, GitHub Actions recompile le WebAssembly et republie le site.
 - Les polices libres (Archivo, Archivo Black, IBM Plex Mono) sont chargées depuis Google Fonts ; des polices de secours sont prévues.
@@ -30,7 +31,7 @@ Puis ouvrez **http://127.0.0.1:3000**.
 
 - Variables facultatives : `MODULAWRECKED_HOST` (défaut `127.0.0.1`) et `MODULAWRECKED_PORT` (défaut `3000`).
 - Le serveur local sert l’interface et rend l’audio avec le moteur natif (`POST /api/render`), plus rapide que le WebAssembly.
-- `GET /api/health` renvoie `{"ok":true,"engine":"modulawrecked-rust","version":"1.2.0"}`.
+- `GET /api/health` renvoie `{"ok":true,"engine":"modulawrecked-rust","version":"1.3.0"}`.
 
 Pour compiler soi-même le moteur Web et le site statique :
 
@@ -38,7 +39,7 @@ Pour compiler soi-même le moteur Web et le site statique :
 rustup target add wasm32-unknown-unknown
 cargo build --release --lib --target wasm32-unknown-unknown
 cp target/wasm32-unknown-unknown/release/modulawrecked.wasm engine.wasm
-# Pour un site statique : index.html, style.css, app.js, engine.js, engine.wasm
+# Pour un site statique : index.html, style.css, app.js, engine.js, engine-worker.js, engine.wasm
 ```
 
 `engine.wasm` n’est pas versionné : il est produit par la compilation ou par GitHub Actions.
@@ -81,7 +82,7 @@ cp target/wasm32-unknown-unknown/release/modulawrecked.wasm engine.wasm
 
 ## 4. Les câbles sont actifs
 
-Chaque module a une entrée **IN** et une sortie **OUT** bien visibles en bas de sa carte. Les prises sont agrandies et les câbles sont dessinés au premier plan : gaine noire épaisse, âme claire, connecteurs aux deux bouts et **étiquette numérotée** reprise dans la liste **CÂBLAGES**.
+Chaque module a une entrée **IN** et une sortie **OUT** bien visibles en bas de sa carte. Les prises sont agrandies et les connecteurs restent visibles sur les jacks. Les câbles passent dans un **bus en bas du rack** (gouttière dédiée), derrière les modules : ils ne recouvrent jamais les boutons. Gaine noire épaisse, âme claire, connecteurs aux deux bouts et **étiquettes numérotées** alignées dans la gouttière, reprises dans la liste **CÂBLAGES**. Pendant la lecture, un flux animé parcourt les câbles.
 
 - Cliquez **OUT** sur le module source, puis **IN** sur le module destination. On peut aussi commencer par **IN** puis finir par **OUT**. Les prises sélectionnées et les prises candidates clignotent.
 - Recliquer sur le même jack annule la sélection ; cliquer à côté annule aussi.
@@ -159,8 +160,9 @@ Les programmes sont des suggestions General MIDI : à remplacer par vos instrume
 │   └── json.rs                  # analyseur JSON minimal
 ├── index.html
 ├── style.css
-├── app.js                       # interface, générateurs, arrangeur, MIDI/ZIP, session, clavier
-├── engine.js                    # client moteur : API locale ou WebAssembly
+├── app.js                       # interface, générateurs, arrangeur, MIDI/ZIP, session, clavier, lecture Web Audio
+├── engine.js                    # client moteur : API locale ou WebAssembly dans un Web Worker
+├── engine-worker.js             # worker de rendu WebAssembly (hors fil principal)
 └── engine.wasm                  # généré (non versionné)
 ```
 
@@ -169,6 +171,7 @@ Les programmes sont des suggestions General MIDI : à remplacer par vos instrume
 - **Câbles** : enveloppes calculées mesure par mesure d’après les motifs A/B et les accents ; modulation appliquée dans les voix (BASS/LEAD) ou en sortie de partie (KICK, CLAP, HAT, PAD).
 - **Mixage** : gain et panoramique par partie, master global, fondus par mesure, départs delay/réverbération, saturation douce, normalisation du mix ou niveaux relatifs des stems.
 - **Export** : WAV 24 bits écrit à la main ; ZIP « store » et MIDI écrits en JavaScript, sans bibliothèque.
+- **Lecture continue** : le WAV rendu est décodé en `AudioBuffer` (lecteur PCM 24 bits maison) et joué par Web Audio. Les boucles sont programmées à l’avance (corps + queue qui se chevauche). Quand un nouveau rendu arrive, l’ancien son et le nouveau se croisent sur 45 ms à la même position musicale (ou à la même fraction de boucle si le tempo ou le nombre de mesures change). Les rendus rapides sont regroupés : seul le dernier état est rendu, sans jamais interrompre le son.
 - **Interface** : HTML/CSS/JS natif, noir et blanc, typographie technique, châssis sombre, grille, repères, code-barres et SVG. Aucune image, aucun canvas, aucun framework. Les polices Archivo, Archivo Black et IBM Plex Mono sont sous licence SIL Open Font License (voir `LICENSES/`), servies par Google Fonts.
 - **Session** : 4 racks en onglets, sauvegarde automatique `localStorage`, export/import JSON, clavier d’écoute Web Audio.
 
@@ -197,7 +200,8 @@ Les programmes sont des suggestions General MIDI : à remplacer par vos instrume
 - **Navigateurs testés** : Chromium (desktop 1440 px et mobile 390 px, plus contrôle de mise en page de 320 à 1440 px). Safari, Firefox, iOS et Android réels n’ont pas été testés ici.
 - **Compilation** : Linux x86_64 (native et WebAssembly) vérifiée. Windows et macOS n’ont pas été compilés ici ; le code n’utilise que la bibliothèque standard Rust.
 - **Périmètre** : 8 mesures de 16 pas, 6 parties, 24 styles, 4 racks, jusqu’à 12 câbles. Pas de VST3/AU, pas d’entrée MIDI matérielle ni de MIDI learn, pas de pistes audio, pas de marché communautaire, automation limitée au filtre et aux fondus, pas de chargement d’échantillons.
-- **Version en ligne** : nécessite Internet (page, WebAssembly, polices Google Fonts) ; le rendu WebAssembly est plus lent que le moteur natif mais reste inférieur à quelques secondes sur un ordinateur récent. La sauvegarde automatique est locale au navigateur (pas de synchronisation entre appareils) ; utilisez **EXPORT / IMPORT .JSON** pour transférer une session.
+- **Version en ligne** : nécessite Internet (page, WebAssembly, polices Google Fonts) ; le rendu WebAssembly prend environ 1 seconde pour 8 mesures sur un ordinateur récent, dans un Web Worker : l’interface et la lecture restent fluides, et le nouveau son arrive par fondu enchaîné. La sauvegarde automatique est locale au navigateur (pas de synchronisation entre appareils) ; utilisez **EXPORT / IMPORT .JSON** pour transférer une session.
+- **Continuité de lecture** : vérifiée dans Chromium en mesurant la position de lecture pendant des modifications (pas, boutons, câbles, tempo, style, variation, annuler, clavier, changement de rack) : la lecture ne s’arrête jamais et les sources se chevauchent pendant le fondu. Le rendu audio n’a pas été écouté au casque dans cet environnement.
 - **MIDI** : les banques GM varient selon les synthétiseurs ; le CC74 n’est pas reconnu par tous les instruments.
 
 ## 9. Licence

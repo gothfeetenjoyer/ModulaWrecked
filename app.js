@@ -985,9 +985,11 @@
     storeActiveRack();
     updateUndoButton();
     syncUi();
-    applyPlayhead(-1);
-    setPlayingBar(-1);
-    els.barReadout.textContent = '01';
+    if (!player.playing) {
+      applyPlayhead(-1);
+      setPlayingBar(-1);
+      els.barReadout.textContent = '01';
+    }
     restartRender();
     toast(target ? `Rack ${pad2(index + 1)} chargé.` : `Rack ${pad2(index + 1)} créé.`);
   }
@@ -1270,11 +1272,8 @@
     patchSel = null;
     syncUi();
     if (renderTimer) { clearTimeout(renderTimer); renderTimer = null; }
-    applyPlayhead(-1);
-    setPlayingBar(-1);
-    els.barReadout.textContent = '01';
     updateUndoButton();
-    performRender({ restart: true });
+    performRender();
     toast('Retour à l’état précédent.');
   }
 
@@ -1283,7 +1282,7 @@
   // -------------------------------------------------------------------------
 
   const els = {
-    styleChips: $('#style-chips'), modules: $('#modules'), cables: $('#cables'), rack: $('#rack'),
+    styleChips: $('#style-chips'), modules: $('#modules'), cables: $('#cables'), cablesTop: $('#cables-top'), rack: $('#rack'),
     seqInner: $('#seq-inner'), partList: $('#part-list'),
     playBtn: $('#play'), playIcon: $('#play-icon'), playLabel: $('#play-label'), stopBtn: $('#stop'),
     bpmInput: $('#bpm-input'), bpmDown: $('#bpm-down'), bpmUp: $('#bpm-up'),
@@ -1506,7 +1505,7 @@
     html += `<div class="arr-row arr-auto"><div class="arr-label"><span class="arr-label-main">FILTRE</span><small>OUVERTURE PAR MESURE</small></div><div class="arr-cells auto-cells">${auto.map((v, i) => `<div class="auto-cell"><input type="range" data-auto="${i}" min="0" max="100" step="1" value="${v}" aria-label="Ouverture du filtre, mesure ${i + 1}" title="Ouverture du filtre — mesure ${pad2(i + 1)} : ${v}%"><output data-auto-out="${i}">${pad2(v)}</output></div>`).join('')}</div></div>`;
     els.arrangeGrid.innerHTML = html;
     lastBar = -2;
-    setPlayingBar(wantPlay && isReady && !audio.paused ? barAtTime(audio.currentTime) : -1);
+    setPlayingBar(wantPlay && isReady && player.playing ? barAtTime(playbackPosition()) : -1);
   }
 
   function bindKnob(el, partId, key) {
@@ -1648,14 +1647,22 @@
     const w = stage.clientWidth;
     const h = stage.clientHeight;
     if (!w || !h) return;
-    els.cables.setAttribute('viewBox', `0 0 ${w} ${h}`);
-    els.cables.setAttribute('width', String(w));
-    els.cables.setAttribute('height', String(h));
+    for (const svgEl of [els.cables, els.cablesTop]) {
+      if (!svgEl) continue;
+      svgEl.setAttribute('viewBox', `0 0 ${w} ${h}`);
+      svgEl.setAttribute('width', String(w));
+      svgEl.setAttribute('height', String(h));
+    }
     const r = stage.getBoundingClientRect();
     const cards = PARTS.map((p) => els.modules.querySelector('.module[data-part="' + p.id + '"]'));
     const selected = patchSel ? PART_INDEX[patchSel.part] : -1;
     const tracing = tracePart ? PART_INDEX[tracePart] : -1;
+    const padBottom = parseFloat(getComputedStyle(stage).paddingBottom) || 72;
+    const gutterTop = h - padBottom;
+    const tagY = h - 18;
+    const total = state.cables.length;
     let svg = '';
+    let top = '';
     state.cables.forEach(([a, b], i) => {
       const ca = cards[a];
       const cb = cards[b];
@@ -1669,29 +1676,36 @@
       const y1 = ra.top + ra.height / 2 - r.top;
       const x2 = rb.left + rb.width / 2 - r.left;
       const y2 = rb.top + rb.height / 2 - r.top;
+      // Câble en « bus » : descente depuis la prise, passage dans la gouttière
+      // basse du rack (derrière les modules), remontée vers la prise d'entrée.
+      const laneY = Math.min(h - 34, gutterTop + 10 + (i % 3) * 6);
       const dx = Math.abs(x2 - x1);
-      const span = Math.abs(y2 - y1);
-      const room = Math.max(34, h - Math.max(y1, y2) - 14);
-      const sag = clamp(34 + Math.min(dx, 700) * 0.06 + (i % 3) * 9 + (span > 60 ? 12 : 0), 30, room);
-      const cy1 = y1 + sag;
-      const cy2 = y2 + sag;
+      const dir = x2 >= x1 ? 1 : -1;
+      const rr = Math.min(18, Math.max(4, dx / 2), Math.max(4, laneY - Math.max(y1, y2) - 4));
+      let d;
+      if (dx < 3) {
+        d = `M ${x1.toFixed(1)} ${y1.toFixed(1)} L ${x2.toFixed(1)} ${y2.toFixed(1)}`;
+      } else {
+        d = `M ${x1.toFixed(1)} ${y1.toFixed(1)} L ${x1.toFixed(1)} ${(laneY - rr).toFixed(1)} Q ${x1.toFixed(1)} ${laneY.toFixed(1)} ${(x1 + dir * rr).toFixed(1)} ${laneY.toFixed(1)} L ${(x2 - dir * rr).toFixed(1)} ${laneY.toFixed(1)} Q ${x2.toFixed(1)} ${laneY.toFixed(1)} ${x2.toFixed(1)} ${(laneY - rr).toFixed(1)} L ${x2.toFixed(1)} ${y2.toFixed(1)}`;
+      }
       const same = selected >= 0 && (a === selected || b === selected);
       const traced = tracing >= 0 && (a === tracing || b === tracing);
       const hot = same || traced || hoverCable === i;
       const dim = (tracing >= 0 && !traced) || (hoverCable >= 0 && hoverCable !== i);
       const cls = 'cable-group' + (hot ? ' hot' : '') + (dim ? ' dim' : '');
-      const tagX = (x1 + x2) / 2;
-      const tagY = (y1 + y2) / 2 + sag * 0.75;
-      const d = `M ${x1.toFixed(1)} ${y1.toFixed(1)} C ${x1.toFixed(1)} ${cy1.toFixed(1)}, ${x2.toFixed(1)} ${cy2.toFixed(1)}, ${x2.toFixed(1)} ${y2.toFixed(1)}`;
+      const tagX = total > 0 ? (w * (i + 1)) / (total + 1) : w / 2;
       svg += `<g class="${cls}" data-cable="${i}">
         <path class="cable-shadow" d="${d}"/>
         <path class="cable-core" d="${d}"/>
-        <circle class="cable-plug" cx="${x1.toFixed(1)}" cy="${y1.toFixed(1)}" r="6"/>
-        <circle class="cable-plug dest" cx="${x2.toFixed(1)}" cy="${y2.toFixed(1)}" r="6"/>
         <g class="cable-tag"><circle cx="${tagX.toFixed(1)}" cy="${tagY.toFixed(1)}" r="9.5"/><text x="${tagX.toFixed(1)}" y="${(tagY + 2.7).toFixed(1)}">${pad2(i + 1)}</text></g>
+      </g>`;
+      top += `<g class="${cls}" data-cable="${i}">
+        <circle class="cable-plug" cx="${x1.toFixed(1)}" cy="${y1.toFixed(1)}" r="6.5"/>
+        <circle class="cable-plug dest" cx="${x2.toFixed(1)}" cy="${y2.toFixed(1)}" r="6.5"/>
       </g>`;
     });
     els.cables.innerHTML = svg;
+    if (els.cablesTop) els.cablesTop.innerHTML = top;
   }
 
   function setInspector(text) {
@@ -1794,24 +1808,274 @@
   // Lecture et rendu audio
   // -------------------------------------------------------------------------
 
-  const audio = new Audio();
-  audio.loop = true;
-  audio.preload = 'auto';
+  // Le rack est rendu en WAV par le moteur Rust dans un Web Worker, puis lu
+  // avec Web Audio. Chaque nouveau rendu est fondu enchaîné avec l'ancien à
+  // la même position musicale : modifier un réglage ne coupe jamais le son.
 
   let currentUrl = null;
   let currentBlob = null;
   let currentDuration = 0;
   let isReady = false;
   let wantPlay = false;
-  let stopAtZero = false;
-  let renderToken = 0;
-  let activeController = null;
   let renderBusy = false;
   let renderTimer = null;
   let lastStep = -1;
   let lastBar = -1;
   let playheadRaf = null;
   let toastTimer = null;
+
+  const CROSSFADE = 0.045;
+
+  const player = {
+    ctx: null,
+    master: null,
+    buffer: null,
+    bodyDur: 0,
+    bufferDur: 0,
+    bars: 0,
+    sources: new Set(),
+    playing: false,
+    anchorPos: 0,
+    anchorTime: 0,
+    nextLoopAt: 0,
+    position: 0,
+    loopTimer: null,
+    swaps: 0,
+    lastSwap: null,
+    bufferId: 0,
+  };
+
+  function audioCtx() {
+    if (!player.ctx) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) throw new Error('Web Audio non disponible dans ce navigateur');
+      player.ctx = new AC();
+      player.master = player.ctx.createGain();
+      player.master.gain.value = 1;
+      player.master.connect(player.ctx.destination);
+    }
+    return player.ctx;
+  }
+
+  function modTime(a, n) {
+    if (!(n > 0)) return 0;
+    return ((a % n) + n) % n;
+  }
+
+  function decodeWav(arrayBuffer) {
+    const view = new DataView(arrayBuffer);
+    const u8 = new Uint8Array(arrayBuffer);
+    const tag = (o) => String.fromCharCode(u8[o], u8[o + 1], u8[o + 2], u8[o + 3]);
+    if (arrayBuffer.byteLength < 44 || tag(0) !== 'RIFF' || tag(8) !== 'WAVE') throw new Error('WAV invalide');
+    let pos = 12;
+    let fmt = null;
+    let dataOff = -1;
+    let dataLen = 0;
+    while (pos + 8 <= u8.length) {
+      const id = tag(pos);
+      const size = view.getUint32(pos + 4, true);
+      if (id === 'fmt ') {
+        fmt = {
+          format: view.getUint16(pos + 8, true),
+          channels: view.getUint16(pos + 10, true),
+          sampleRate: view.getUint32(pos + 12, true),
+          bits: view.getUint16(pos + 22, true),
+        };
+      } else if (id === 'data') {
+        dataOff = pos + 8;
+        dataLen = Math.min(size, u8.length - dataOff);
+        break;
+      }
+      pos += 8 + size + (size & 1);
+    }
+    if (!fmt || dataOff < 0 || fmt.format !== 1) throw new Error('WAV PCM non pris en charge');
+    const bytesPer = fmt.bits >> 3;
+    if (bytesPer < 1 || bytesPer > 4 || !fmt.channels) throw new Error('WAV ' + fmt.bits + ' bits non pris en charge');
+    const channels = fmt.channels;
+    const frameBytes = bytesPer * channels;
+    const frames = Math.floor(dataLen / frameBytes);
+    const ctx = audioCtx();
+    const buf = ctx.createBuffer(channels, frames, fmt.sampleRate);
+    for (let c = 0; c < channels; c++) {
+      const out = buf.getChannelData(c);
+      let p = dataOff + c * bytesPer;
+      if (fmt.bits === 24) {
+        for (let i = 0; i < frames; i++, p += frameBytes) {
+          let v = u8[p] | (u8[p + 1] << 8) | (u8[p + 2] << 16);
+          if (v & 0x800000) v |= ~0xFFFFFF;
+          out[i] = v / 8388608;
+        }
+      } else if (fmt.bits === 16) {
+        for (let i = 0; i < frames; i++, p += frameBytes) out[i] = view.getInt16(p, true) / 32768;
+      } else if (fmt.bits === 8) {
+        for (let i = 0; i < frames; i++, p += frameBytes) out[i] = (u8[p] - 128) / 128;
+      } else {
+        for (let i = 0; i < frames; i++, p += frameBytes) out[i] = view.getInt32(p, true) / 2147483648;
+      }
+    }
+    return buf;
+  }
+
+  function playerPositionAt(t) {
+    if (!player.buffer || !(player.bodyDur > 0)) return 0;
+    if (!player.playing) return player.position;
+    return modTime(player.anchorPos + (t - player.anchorTime), player.bodyDur);
+  }
+
+  function playbackPosition() {
+    if (!player.buffer || !(player.bodyDur > 0)) return 0;
+    if (!player.playing) return player.position;
+    return playerPositionAt(audioCtx().currentTime);
+  }
+
+  function spawnSource(buffer, at, offset, fadeIn) {
+    const ctx = audioCtx();
+    const node = ctx.createBufferSource();
+    node.buffer = buffer;
+    const gain = ctx.createGain();
+    node.connect(gain);
+    gain.connect(player.master);
+    const g = gain.gain;
+    if (fadeIn > 0) {
+      g.setValueAtTime(0.0001, at);
+      g.linearRampToValueAtTime(1, at + fadeIn);
+    } else {
+      g.setValueAtTime(1, at);
+    }
+    const entry = { node, gain, startAt: at, stopAt: at + Math.max(0.01, buffer.duration - offset) };
+    player.sources.add(entry);
+    node.onended = () => {
+      player.sources.delete(entry);
+      try { node.disconnect(); gain.disconnect(); } catch (_) { /* ignore */ }
+    };
+    node.start(at, offset);
+    return entry;
+  }
+
+  function fadeOutSources(entries, now, endAt) {
+    for (const s of entries) {
+      try {
+        const g = s.gain.gain;
+        if (typeof g.cancelAndHoldAtTime === 'function') g.cancelAndHoldAtTime(now);
+        else { g.cancelScheduledValues(now); g.setValueAtTime(g.value || 1, now); }
+        g.linearRampToValueAtTime(0.0001, endAt);
+      } catch (_) { /* ignore */ }
+      try { s.node.stop(endAt + 0.01); } catch (_) { /* ignore */ }
+    }
+  }
+
+  function scheduleLoopSources() {
+    if (!player.playing || !player.buffer || !(player.bodyDur > 0)) return;
+    const ctx = audioCtx();
+    const now = ctx.currentTime;
+    const horizon = now + 1.5;
+    let guard = 0;
+    while (player.nextLoopAt < horizon && guard < 8) {
+      const at = Math.max(player.nextLoopAt, now + 0.02);
+      spawnSource(player.buffer, at, 0, 0);
+      player.nextLoopAt += player.bodyDur;
+      guard++;
+    }
+  }
+
+  async function resumePlayback() {
+    const ctx = audioCtx();
+    if (ctx.state === 'suspended') {
+      try { await ctx.resume(); } catch (_) { /* ignore */ }
+    }
+    if (!player.buffer || !(player.bodyDur > 0)) return false;
+    if (player.playing) return true;
+    const pos = modTime(player.position, player.bodyDur);
+    const startAt = ctx.currentTime + 0.03;
+    player.playing = true;
+    spawnSource(player.buffer, startAt, pos, 0.008);
+    player.anchorPos = pos;
+    player.anchorTime = startAt;
+    player.nextLoopAt = startAt + Math.max(0.01, player.bodyDur - pos);
+    if (player.loopTimer == null) player.loopTimer = setInterval(scheduleLoopSources, 250);
+    scheduleLoopSources();
+    startPlayheadLoop();
+    return true;
+  }
+
+  function pausePlayback() {
+    if (!player.playing) return;
+    const ctx = audioCtx();
+    const now = ctx.currentTime;
+    player.position = playerPositionAt(now);
+    player.playing = false;
+    if (player.loopTimer != null) { clearInterval(player.loopTimer); player.loopTimer = null; }
+    const entries = Array.from(player.sources);
+    player.sources = new Set();
+    fadeOutSources(entries, now, now + 0.02);
+    player.anchorPos = player.position;
+    player.anchorTime = now;
+  }
+
+  function haltPlayback() {
+    if (player.loopTimer != null) { clearInterval(player.loopTimer); player.loopTimer = null; }
+    if (player.ctx) {
+      const now = player.ctx.currentTime;
+      const entries = Array.from(player.sources);
+      player.sources = new Set();
+      fadeOutSources(entries, now, now + 0.015);
+    }
+    player.playing = false;
+    player.position = 0;
+    player.anchorPos = 0;
+    player.anchorTime = player.ctx ? player.ctx.currentTime : 0;
+  }
+
+  function applyBuffer(buffer, bodyDur, bars) {
+    const ctx = audioCtx();
+    const now = ctx.currentTime;
+    const hadBuffer = !!player.buffer && player.bodyDur > 0;
+    if (hadBuffer && player.playing) {
+      const startAt = now + 0.03;
+      const oldPos = playerPositionAt(startAt);
+      const newPos = modTime((oldPos / player.bodyDur) * bodyDur, bodyDur);
+      const oldEntries = Array.from(player.sources);
+      player.sources = new Set();
+      fadeOutSources(oldEntries, now, startAt + CROSSFADE);
+      const prevBodyDur = player.bodyDur;
+      player.buffer = buffer;
+      player.bodyDur = bodyDur;
+      player.bufferDur = buffer.duration;
+      player.bars = bars;
+      spawnSource(buffer, startAt, newPos, CROSSFADE);
+      player.anchorPos = newPos;
+      player.anchorTime = startAt;
+      player.position = newPos;
+      player.nextLoopAt = startAt + Math.max(0.01, bodyDur - newPos);
+      player.swaps++;
+      player.lastSwap = { at: now, oldEnd: startAt + CROSSFADE, newStart: startAt, newOffset: newPos, oldBody: prevBodyDur, newBody: bodyDur };
+      scheduleLoopSources();
+      return;
+    }
+    let newPos = 0;
+    if (hadBuffer) {
+      const frac = (player.position || 0) / player.bodyDur;
+      newPos = modTime(frac * bodyDur, bodyDur);
+    }
+    player.buffer = buffer;
+    player.bodyDur = bodyDur;
+    player.bufferDur = buffer.duration;
+    player.bars = bars;
+    player.position = newPos;
+    player.anchorPos = newPos;
+    player.anchorTime = now;
+    player.nextLoopAt = now + Math.max(0.01, bodyDur - newPos);
+  }
+
+  function audioCompat() {
+    return {
+      get src() { return currentUrl || ''; },
+      get currentTime() { return playbackPosition(); },
+      get duration() { return player.bufferDur || 0; },
+      get paused() { return !(wantPlay && player.playing); },
+      get loop() { return true; },
+    };
+  }
 
   function bodyDuration() {
     return state.bars * 16 * (60 / state.bpm / 4);
@@ -1843,47 +2107,15 @@
     els.rack.classList.toggle('live', wantPlay);
   }
 
-  function waitForEvent(el, name, timeout = 4000) {
-    return new Promise((resolve, reject) => {
-      let done = false;
-      const finish = (ok) => {
-        if (done) return;
-        done = true;
-        clearTimeout(timer);
-        el.removeEventListener(name, onOk);
-        el.removeEventListener('error', onErr);
-        if (ok) resolve(); else reject(new Error('média indisponible'));
-      };
-      const onOk = () => finish(true);
-      const onErr = () => finish(false);
-      const timer = setTimeout(() => finish(false), timeout);
-      el.addEventListener(name, onOk);
-      el.addEventListener('error', onErr);
-    });
-  }
-
-  async function startPlayback(offsetSec = 0) {
-    if (audio.readyState < 1) {
-      try { await waitForEvent(audio, 'loadedmetadata', 4000); } catch (_) { /* on essaie quand même */ }
-    }
-    const dur = Number.isFinite(audio.duration) && audio.duration > 0 ? audio.duration : 0;
-    if (offsetSec > 0 && dur > 0) {
-      try { audio.currentTime = Math.min(offsetSec, Math.max(0, dur - 0.06)); } catch (_) { /* ignore */ }
-    }
-    audio.loop = true;
-    await audio.play();
-    startPlayheadLoop();
-  }
-
   function onRenderError(err) {
     console.error(err);
-    setStatus('ERREUR', 'error');
-    if (audio.paused) wantPlay = false;
+    if (!player.playing) wantPlay = false;
+    setStatus(player.playing ? 'LECTURE' : 'ERREUR', player.playing ? 'live' : 'error');
     syncTransport();
     toast('Rendu impossible : ' + (err && err.message ? err.message : 'erreur inconnue'), 3600);
   }
 
-  function scheduleRender({ restart = false, delay = 120 } = {}) {
+  function scheduleRender({ delay = 120 } = {}) {
     if (racksReady) {
       storeActiveRack();
       scheduleSave();
@@ -1891,90 +2123,107 @@
     if (renderTimer) clearTimeout(renderTimer);
     renderTimer = setTimeout(() => {
       renderTimer = null;
-      performRender({ restart });
+      requestRender();
     }, delay);
   }
 
-  function performRender({ restart = false } = {}) {
-    const token = ++renderToken;
+  let renderActive = null;
+  let renderQueue = null;
+  let lastRenderedKey = null;
+  let renderJobId = 0;
+
+  function requestRender() {
+    const payload = serializeState();
+    const key = JSON.stringify(payload);
+    if (!renderActive && !renderQueue && isReady && key === lastRenderedKey) {
+      return Promise.resolve(currentBlob);
+    }
+    return new Promise((resolve, reject) => {
+      if (renderQueue) {
+        renderQueue.payload = payload;
+        renderQueue.key = key;
+        renderQueue.resolvers.push({ resolve, reject });
+        return;
+      }
+      if (renderActive) {
+        renderQueue = { payload, key, resolvers: [{ resolve, reject }] };
+        return;
+      }
+      launchRenderJob(payload, key, [{ resolve, reject }]);
+    });
+  }
+
+  function launchRenderJob(payload, key, resolvers) {
+    const job = { payload, key, resolvers };
+    renderActive = job;
     renderBusy = true;
-    if (activeController) { try { activeController.abort(); } catch (_) { /* ignore */ } }
-    const controller = new AbortController();
-    activeController = controller;
+    const jobId = ++renderJobId;
+    setStatus('RENDU…', 'busy');
 
-    const promise = (async () => {
+    (async () => {
+      let failure = null;
       try {
-        if (restart) {
-          els.barReadout.textContent = '01';
-          applyPlayhead(-1);
-          setPlayingBar(-1);
-        }
-        const resumeAt = restart ? 0 : (audio.currentTime || 0);
-        setStatus('RENDU…', 'busy');
-        const payload = serializeState();
-        const blob = await window.ModulaEngine.render(payload, { signal: controller.signal });
-        if (token !== renderToken) return;
-
-        const oldUrl = currentUrl;
-        const url = URL.createObjectURL(blob);
-        currentUrl = url;
+        const blob = await window.ModulaEngine.render(payload);
+        const buffer = decodeWav(await blob.arrayBuffer());
+        if (!buffer || !(buffer.duration > 0)) throw new Error('rendu vide');
+        const bodyDur = payload.bars * 16 * (60 / payload.bpm / 4);
         currentBlob = blob;
         isReady = true;
-        audio.loop = true;
-        audio.src = url;
-        audio.load();
+        currentDuration = buffer.duration;
+        lastRenderedKey = key;
+        const oldUrl = currentUrl;
+        currentUrl = URL.createObjectURL(blob);
         if (oldUrl) setTimeout(() => URL.revokeObjectURL(oldUrl), 2000);
-
-        if (audio.readyState < 1) {
-          try { await waitForEvent(audio, 'loadedmetadata', 5000); } catch (_) { /* durée inconnue */ }
-        }
-        if (token !== renderToken) return;
-
-        currentDuration = Number.isFinite(audio.duration) ? audio.duration : 0;
         els.metaDuration.textContent = fmtSec(currentDuration || estimateDuration()) + ' S';
-        const target = stopAtZero ? 0 : resumeAt;
-        stopAtZero = false;
-
-        if (wantPlay) {
+        player.bufferId = jobId;
+        applyBuffer(buffer, bodyDur, payload.bars);
+        if (wantPlay && !player.playing) {
           try {
-            await startPlayback(target);
+            await resumePlayback();
           } catch (err) {
             wantPlay = false;
             syncTransport();
-            setStatus('PRÊT');
-            toast('Lecture impossible : ' + err.message, 3600);
-            return;
+            toast('Lecture impossible : ' + (err.message || 'erreur inconnue'), 3600);
           }
-          if (token !== renderToken) return;
-          setStatus('LECTURE', 'live');
-        } else {
-          if (target > 0 && currentDuration > 0) {
-            try { audio.currentTime = Math.min(target, Math.max(0, currentDuration - 0.06)); } catch (_) { /* ignore */ }
-          }
-          setStatus('PRÊT');
         }
-        syncTransport();
       } catch (err) {
-        if (err && err.name === 'AbortError') return;
-        if (token !== renderToken) return;
-        onRenderError(err);
-      } finally {
-        if (token === renderToken) {
-          renderBusy = false;
-          activeController = null;
-          if (!wantPlay || audio.paused) applyPlayhead(-1);
-        }
+        failure = err || new Error('rendu impossible');
       }
+
+      if (renderActive === job) renderActive = null;
+      if (failure) {
+        resolvers.forEach((r) => r.reject(failure));
+        onRenderError(failure);
+      } else {
+        resolvers.forEach((r) => r.resolve(currentBlob));
+      }
+
+      if (renderQueue) {
+        const next = renderQueue;
+        renderQueue = null;
+        launchRenderJob(next.payload, next.key, next.resolvers);
+        return;
+      }
+      renderBusy = false;
+      if (wantPlay && player.playing) {
+        setStatus('LECTURE', 'live');
+      } else if (player.buffer && !failure) {
+        setStatus('PRÊT');
+      }
+      syncTransport();
+      if (!wantPlay || !player.playing) applyPlayhead(-1);
     })();
-    currentRenderPromise = promise;
-    return promise;
   }
-  let currentRenderPromise = null;
+
+  function performRender() {
+    if (renderTimer) { clearTimeout(renderTimer); renderTimer = null; }
+    return requestRender();
+  }
 
   async function togglePlay() {
     if (wantPlay) {
       wantPlay = false;
-      audio.pause();
+      if (player.playing) pausePlayback();
       syncTransport();
       applyPlayhead(-1);
       setPlayingBar(-1);
@@ -1982,33 +2231,27 @@
       return;
     }
     wantPlay = true;
-    stopAtZero = false;
     syncTransport();
-    if (!isReady || !currentBlob) {
-      await performRender({ restart: false });
+    if (player.buffer) {
+      try {
+        await resumePlayback();
+        setStatus('LECTURE', 'live');
+      } catch (err) {
+        wantPlay = false;
+        syncTransport();
+        setStatus('PRÊT');
+        toast('Lecture impossible : ' + (err.message || 'erreur inconnue'), 3600);
+      }
       return;
     }
-    if (renderBusy || renderTimer) {
-      if (renderTimer) { clearTimeout(renderTimer); renderTimer = null; }
-      await performRender({ restart: false });
-      return;
-    }
-    try {
-      await startPlayback(audio.currentTime || 0);
-      setStatus('LECTURE', 'live');
-    } catch (err) {
-      wantPlay = false;
-      syncTransport();
-      setStatus('PRÊT');
-      toast('Lecture impossible : ' + err.message, 3600);
-    }
+    if (renderTimer) { clearTimeout(renderTimer); renderTimer = null; }
+    if (!renderActive && !renderQueue) requestRender();
+    setStatus('RENDU…', 'busy');
   }
 
   function stopPlayback() {
     wantPlay = false;
-    stopAtZero = true;
-    audio.pause();
-    try { audio.currentTime = 0; } catch (_) { /* ignore */ }
+    haltPlayback();
     applyPlayhead(-1);
     setPlayingBar(-1);
     els.barReadout.textContent = '01';
@@ -2021,16 +2264,18 @@
   // -------------------------------------------------------------------------
 
   function stepAtTime(t) {
-    const body = bodyDuration();
-    if (!Number.isFinite(t) || t < 0 || t >= body) return -1;
-    const slot = body / (state.bars * 16);
+    const body = player.bodyDur > 0 ? player.bodyDur : bodyDuration();
+    const bars = player.bars > 0 ? player.bars : state.bars;
+    if (!Number.isFinite(t) || t < 0 || t >= body || !(body > 0)) return -1;
+    const slot = body / (bars * 16);
     return Math.floor((t % body) / slot) % 16;
   }
 
   function barAtTime(t) {
     if (!Number.isFinite(t) || t <= 0) return 0;
-    const body = bodyDuration();
-    return Math.min(state.bars - 1, Math.floor(t / (body / state.bars)));
+    const body = player.bodyDur > 0 ? player.bodyDur : bodyDuration();
+    const bars = player.bars > 0 ? player.bars : state.bars;
+    return Math.max(0, Math.min(bars - 1, Math.floor(t / (body / bars))));
   }
 
   function setPlayingBar(bar) {
@@ -2051,8 +2296,8 @@
   }
 
   function updatePlayhead() {
-    if (wantPlay && isReady && !audio.paused) {
-      const t = audio.currentTime;
+    if (wantPlay && isReady && player.playing) {
+      const t = playbackPosition();
       applyPlayhead(stepAtTime(t));
       const bar = barAtTime(t);
       els.barReadout.textContent = pad2(bar + 1);
@@ -2065,8 +2310,9 @@
 
   function tick() {
     playheadRaf = null;
-    if (!wantPlay || audio.paused) return;
-    const t = audio.currentTime;
+    if (!wantPlay || !player.playing) return;
+    scheduleLoopSources();
+    const t = playbackPosition();
     const step = stepAtTime(t);
     if (step !== lastStep) applyPlayhead(step);
     const bar = barAtTime(t);
@@ -2089,10 +2335,9 @@
   }
 
   function restartRender() {
-    applyPlayhead(-1);
-    setPlayingBar(-1);
-    els.barReadout.textContent = '01';
-    scheduleRender({ restart: true, delay: 0 });
+    // Le nouveau rack prend la suite du précédent par fondu enchaîné :
+    // la lecture continue sans repartir de zéro ni se couper.
+    scheduleRender({ delay: 0 });
   }
 
   function randomizeStyle(styleId) {
@@ -2161,16 +2406,7 @@
 
   async function exportWav() {
     try {
-      if (renderBusy && currentRenderPromise) {
-        try { await currentRenderPromise; } catch (_) { /* ignore */ }
-      }
-      if (renderTimer) {
-        clearTimeout(renderTimer);
-        renderTimer = null;
-        await performRender({ restart: false });
-      } else if (!isReady || !currentBlob) {
-        await performRender({ restart: false });
-      }
+      await performRender();
       if (!currentBlob) throw new Error('aucun rendu disponible');
       const name = baseName() + '.wav';
       downloadBlob(currentBlob, name);
@@ -2284,7 +2520,7 @@
       const zip = buildZipStore(files);
       downloadBlob(zip, nameBase + '-stems.zip');
       toast('Stems exportés : 6 pistes WAV 24 bits dans un ZIP.', 3200);
-      const live = wantPlay && isReady && !audio.paused;
+      const live = wantPlay && player.playing;
       setStatus(live ? 'LECTURE' : 'PRÊT', live ? 'live' : '');
     } catch (err) {
       console.error(err);
@@ -2970,7 +3206,7 @@
     if (restored) setInspector('SESSION RESTAURÉE · 4 RACKS EN ONGLETS · EXPORT / IMPORT JSON DANS PROJET');
     try {
       if (window.ModulaEngine) await window.ModulaEngine.warm();
-      await performRender({ restart: true });
+      await performRender();
     } catch (err) {
       onRenderError(err);
     }
@@ -2978,7 +3214,7 @@
 
   window.__modulaWrecked = {
     getState: () => state,
-    getAudio: () => audio,
+    getAudio: () => audioCompat(),
     serializeState,
     performRender,
     exportWav,
@@ -2987,7 +3223,20 @@
     buildZipStore,
     buildMidi: mwMidi,
     addOrRemoveCable,
-    isPlaying: () => wantPlay && !audio.paused,
+    isPlaying: () => wantPlay && player.playing && !!player.ctx && player.ctx.state === 'running',
+    getPlaybackInfo: () => ({
+      wantPlay,
+      playing: player.playing,
+      ctxState: player.ctx ? player.ctx.state : 'none',
+      position: playbackPosition(),
+      bodyDur: player.bodyDur,
+      bufferDur: player.bufferDur,
+      swaps: player.swaps,
+      lastSwap: player.lastSwap,
+      sources: player.sources.size,
+      bufferId: player.bufferId,
+      worker: window.ModulaEngine && window.ModulaEngine.workerActive ? window.ModulaEngine.workerActive() : false,
+    }),
     isRendering: () => renderBusy,
     getBlobSize: () => (currentBlob ? currentBlob.size : 0),
     getEngineMode: () => (window.ModulaEngine ? window.ModulaEngine.mode() : null),

@@ -96,7 +96,7 @@ fn serve(mut stream: TcpStream) {
         }
 
         if path == "/api/health" {
-            let body = br#"{"ok":true,"engine":"modulawrecked-rust","version":"1.2.0"}"#;
+            let body = br#"{"ok":true,"engine":"modulawrecked-rust","version":"1.3.0"}"#;
             let _ = respond(&mut stream, 200, "OK", "application/json; charset=utf-8", body);
             return;
         }
@@ -180,7 +180,7 @@ fn respond(stream: &mut TcpStream, status: u16, reason: &str, ctype: &str, body:
          Content-Length: {}\r\n\
          Cache-Control: no-store\r\n\
          X-Content-Type-Options: nosniff\r\n\
-         X-Engine: modulawrecked-rust/1.2.0\r\n\
+         X-Engine: modulawrecked-rust/1.3.0\r\n\
          Connection: close\r\n\
          \r\n",
         body.len()
