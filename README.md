@@ -2,6 +2,8 @@
 
 **Alternative open source et gratuite à Modu Rand** — choisissez un style, appuyez sur Aléatoire : un rack modulaire câblé arrive et joue. 13 modules sur une grille, câbles colorés et actifs que l’on rebranche à la souris, séquenceur A/B, arrangeur 8 mesures avec fondus et automation, mixeur, 24 styles + Tous + Sans règles, 8 racks en onglets, stems WAV 24 bits et MIDI. Moteur Rust (WebAssembly dans le navigateur), lecture continue sans coupure pendant les modifications, aucune image.
 
+**v3.1 — Blame! maximaliste (thème de base)** : noir mégastructure, textures et trames dessinées par le code (mégastructure en perspective derrière le rack, grain, lignes de balayage, acier hachuré, rivets), boutons à coins coupés, règles graduées, oscilloscope du master, bandeau défilant, écran de démarrage, câbles monochromes (modulation en rouge) et logo pixel art : un serpent-mégastructure enroulé en spirale. Le thème clair (bouton ◐) reste classique et épuré. Polices hébergées par le site lui-même (`fonts/`), plus de dépendance à Google Fonts.
+
 **v3 — style mégastructure** : interface inspirée des interfaces de science-fiction post-apocalyptique (manga *Blame!*, jeu *NieR:Automata*) : papier gris-beige et encre (thème clair) ou noir et traits blancs (thème sombre), angles droits, étiquettes `//MONO_`, une seule couleur d’alerte rouge, titres en police Tektur. Nouveautés reprises de Modu Rand : **Banque** de racks prêts, **aller à la source** (clic droit), **MIDI learn**, câbles en couleurs sourdes ou **monochromes**.
 
 - **Version en ligne (PC et téléphone) :** https://gothfeetenjoyer.github.io/ModulaWrecked/
@@ -19,7 +21,7 @@ Ouvrez https://gothfeetenjoyer.github.io/ModulaWrecked/ depuis n’importe quel 
 - Le rendu WebAssembly tourne dans un **Web Worker** (`engine-worker.js`) : l’interface reste fluide pendant le calcul. La lecture utilise **Web Audio** : chaque nouveau rendu est fondu enchaîné avec le son en cours, à la même position musicale. Modifier un bouton, un pas, un câble, le tempo ou changer de rack **ne coupe jamais la lecture**.
 - Tout le calcul audio se fait **dans votre navigateur** : aucun son n’est envoyé sur un serveur, aucun compte n’est nécessaire.
 - Le site est hébergé gratuitement par **GitHub Pages**. À chaque envoi sur la branche `main`, GitHub Actions recompile le WebAssembly et republie le site.
-- Les polices libres (Inter, IBM Plex Mono, Tektur) sont chargées depuis Google Fonts ; des polices de secours sont prévues.
+- Les polices libres (Inter, IBM Plex Mono, Tektur, Silkscreen, UnifrakturCook) sont servies par le site lui-même depuis `fonts/` : rien n’est chargé depuis un autre serveur.
 
 ## 2. Utilisation locale (Rust natif)
 
@@ -33,7 +35,7 @@ Puis ouvrez **http://127.0.0.1:3000**.
 
 - Variables facultatives : `MODULAWRECKED_HOST` (défaut `127.0.0.1`) et `MODULAWRECKED_PORT` (défaut `3000`).
 - Le serveur local sert l’interface et rend l’audio avec le moteur natif (`POST /api/render`), plus rapide que le WebAssembly.
-- `GET /api/health` renvoie `{"ok":true,"engine":"modulawrecked-rust","version":"3.0.0"}`.
+- `GET /api/health` renvoie `{"ok":true,"engine":"modulawrecked-rust","version":"3.1.0"}`.
 
 Pour compiler soi-même le moteur Web et le site statique :
 
@@ -180,7 +182,8 @@ Les programmes sont des suggestions General MIDI : à remplacer par vos instrume
 ├── .github/workflows/pages.yml   # compile le wasm + déploie GitHub Pages
 ├── Cargo.toml / Cargo.lock
 ├── LICENSE                      # MIT
-├── LICENSES/                    # licences OFL des polices (Inter, IBM Plex Mono, Tektur)
+├── LICENSES/                    # licences OFL des polices
+├── fonts/                       # polices WOFF2 auto-hébergées
 ├── src/
 │   ├── lib.rs                   # bibliothèque + API WebAssembly exportée
 │   ├── main.rs                  # serveur HTTP local (Rust std uniquement)
@@ -200,7 +203,7 @@ Les programmes sont des suggestions General MIDI : à remplacer par vos instrume
 - **Mixage** : gain et panoramique par partie, master global, fondus par mesure, départs delay/réverbération, saturation douce, normalisation du mix ou niveaux relatifs des stems.
 - **Export** : WAV 24 bits écrit à la main ; ZIP « store » et MIDI écrits en JavaScript, sans bibliothèque.
 - **Lecture continue** : le WAV rendu est décodé en `AudioBuffer` (lecteur PCM 24 bits maison) et joué par Web Audio. Les boucles sont programmées à l’avance (corps + queue qui se chevauche). Quand un nouveau rendu arrive, l’ancien son et le nouveau se croisent sur 45 ms à la même position musicale (ou à la même fraction de boucle si le tempo ou le nombre de mesures change). Les rendus rapides sont regroupés : seul le dernier état est rendu, sans jamais interrompre le son.
-- **Interface** : HTML/CSS/JS natif, sans framework ni image. Rack sur grille avec zoom et défilement, modules en HTML, boutons rotatifs, câbles et icônes en SVG (courbes de Bézier avec du mou), thèmes clair et sombre en variables CSS. Polices Inter, IBM Plex Mono et Tektur sous licence SIL Open Font License (voir `LICENSES/`), servies par Google Fonts.
+- **Interface** : HTML/CSS/JS natif, sans framework ni image. Rack sur grille avec zoom et défilement, modules en HTML, boutons rotatifs, câbles et icônes en SVG (courbes de Bézier avec du mou), thèmes clair et sombre en variables CSS. Polices Inter, IBM Plex Mono, Tektur, Silkscreen et UnifrakturCook sous licence SIL Open Font License (voir `LICENSES/`), auto-hébergées dans `fonts/`.
 - **Session** : 8 racks en onglets, sauvegarde automatique `localStorage` (préférences d’affichage dans `modulawrecked-ui`), export/import JSON, clavier d’écoute Web Audio.
 
 ### API locale
@@ -228,7 +231,7 @@ Les programmes sont des suggestions General MIDI : à remplacer par vos instrume
 - **Navigateurs testés** : Chrome (desktop 1440 px et mobile 390 px, thèmes clair et sombre), avec le moteur Rust local. Safari, Firefox, iOS et Android réels n’ont pas été testés ici.
 - **Compilation** : Linux x86_64 (native et WebAssembly) vérifiée. Windows et macOS n’ont pas été compilés ici ; le code n’utilise que la bibliothèque standard Rust.
 - **Périmètre** : 8 mesures de 16 pas, 6 voies, 13 modules fixes, 24 styles + Tous + Sans règles, 8 racks (joués un à la fois), jusqu’à 12 câbles de modulation. Les autres câbles (horloge, CV, bus) sont fixes. Pas de VST3/AU, pas d’entrée MIDI matérielle ni de MIDI learn, pas de pistes audio, pas de marché communautaire, automation limitée au filtre et aux fondus, pas de chargement d’échantillons.
-- **Version en ligne** : nécessite Internet (page, WebAssembly, polices Google Fonts) ; le rendu WebAssembly prend environ 1 seconde pour 8 mesures sur un ordinateur récent, dans un Web Worker : l’interface et la lecture restent fluides, et le nouveau son arrive par fondu enchaîné. La sauvegarde automatique est locale au navigateur (pas de synchronisation entre appareils) ; utilisez **EXPORT / IMPORT .JSON** pour transférer une session.
+- **Version en ligne** : nécessite Internet pour charger la page et le WebAssembly (les polices sont servies par le site) ; le rendu WebAssembly prend environ 1 seconde pour 8 mesures sur un ordinateur récent, dans un Web Worker : l’interface et la lecture restent fluides, et le nouveau son arrive par fondu enchaîné. La sauvegarde automatique est locale au navigateur (pas de synchronisation entre appareils) ; utilisez **EXPORT / IMPORT .JSON** pour transférer une session.
 - **Continuité de lecture** : vérifiée dans Chromium en mesurant la position de lecture pendant des modifications (pas, boutons, câbles, tempo, style, variation, annuler, clavier, changement de rack) : la lecture ne s’arrête jamais et les sources se chevauchent pendant le fondu. Le rendu audio n’a pas été écouté au casque dans cet environnement.
 - **MIDI** : les banques GM varient selon les synthétiseurs ; le CC74 n’est pas reconnu par tous les instruments.
 

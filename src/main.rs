@@ -17,6 +17,21 @@ const INDEX_HTML: &[u8] = include_bytes!("../index.html");
 const STYLE_CSS: &[u8] = include_bytes!("../style.css");
 const APP_JS: &[u8] = include_bytes!("../app.js");
 const ENGINE_JS: &[u8] = include_bytes!("../engine.js");
+const FONTS: &[(&str, &[u8])] = &[
+    ("/fonts/ibm-plex-mono-latin-400-normal.woff2", include_bytes!("../fonts/ibm-plex-mono-latin-400-normal.woff2")),
+    ("/fonts/ibm-plex-mono-latin-500-normal.woff2", include_bytes!("../fonts/ibm-plex-mono-latin-500-normal.woff2")),
+    ("/fonts/ibm-plex-mono-latin-600-normal.woff2", include_bytes!("../fonts/ibm-plex-mono-latin-600-normal.woff2")),
+    ("/fonts/inter-latin-400-normal.woff2", include_bytes!("../fonts/inter-latin-400-normal.woff2")),
+    ("/fonts/inter-latin-500-normal.woff2", include_bytes!("../fonts/inter-latin-500-normal.woff2")),
+    ("/fonts/inter-latin-600-normal.woff2", include_bytes!("../fonts/inter-latin-600-normal.woff2")),
+    ("/fonts/inter-latin-700-normal.woff2", include_bytes!("../fonts/inter-latin-700-normal.woff2")),
+    ("/fonts/silkscreen-latin-400-normal.woff2", include_bytes!("../fonts/silkscreen-latin-400-normal.woff2")),
+    ("/fonts/silkscreen-latin-700-normal.woff2", include_bytes!("../fonts/silkscreen-latin-700-normal.woff2")),
+    ("/fonts/tektur-latin-500-normal.woff2", include_bytes!("../fonts/tektur-latin-500-normal.woff2")),
+    ("/fonts/tektur-latin-700-normal.woff2", include_bytes!("../fonts/tektur-latin-700-normal.woff2")),
+    ("/fonts/tektur-latin-800-normal.woff2", include_bytes!("../fonts/tektur-latin-800-normal.woff2")),
+    ("/fonts/unifrakturcook-latin-700-normal.woff2", include_bytes!("../fonts/unifrakturcook-latin-700-normal.woff2")),
+];
 
 const MAX_BODY: usize = 2_000_000;
 
@@ -83,7 +98,7 @@ fn serve(mut stream: TcpStream) {
             "/style.css" => Some((STYLE_CSS, "text/css; charset=utf-8")),
             "/app.js" => Some((APP_JS, "text/javascript; charset=utf-8")),
             "/engine.js" => Some((ENGINE_JS, "text/javascript; charset=utf-8")),
-            _ => None,
+            _ => FONTS.iter().find(|(p, _)| *p == path).map(|(_, b)| (*b, "font/woff2")),
         };
 
         if let Some((bytes, ctype)) = asset {
@@ -96,7 +111,7 @@ fn serve(mut stream: TcpStream) {
         }
 
         if path == "/api/health" {
-            let body = br#"{"ok":true,"engine":"modulawrecked-rust","version":"3.0.0"}"#;
+            let body = br#"{"ok":true,"engine":"modulawrecked-rust","version":"3.1.0"}"#;
             let _ = respond(&mut stream, 200, "OK", "application/json; charset=utf-8", body);
             return;
         }
@@ -180,7 +195,7 @@ fn respond(stream: &mut TcpStream, status: u16, reason: &str, ctype: &str, body:
          Content-Length: {}\r\n\
          Cache-Control: no-store\r\n\
          X-Content-Type-Options: nosniff\r\n\
-         X-Engine: modulawrecked-rust/3.0.0\r\n\
+         X-Engine: modulawrecked-rust/3.1.0\r\n\
          Connection: close\r\n\
          \r\n",
         body.len()

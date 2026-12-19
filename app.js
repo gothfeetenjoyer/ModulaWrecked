@@ -1363,26 +1363,27 @@
   const ZOOM_MAX = 1.75;
   const DOCK_TABS = ['seq', 'arrange', 'mix', 'cables', 'bank', 'project', 'help'];
   const UI_KEY = 'modulawrecked-ui';
-  const ui = { theme: 'light', zoom: 0, dockTab: 'seq', dockOpen: true, dockH: 250, tool: 'select', pickStyle: '', cables: 'color' };
+  const ui = { theme: 'dark', zoom: 0, dockTab: 'seq', dockOpen: true, dockH: 250, tool: 'select', pickStyle: '', cables: 'mono' };
 
   function loadUiPrefs() {
     try {
       const raw = JSON.parse(localStorage.getItem(UI_KEY) || '{}');
       if (!raw || typeof raw !== 'object') return;
-      if (raw.theme === 'dark' || raw.theme === 'light') ui.theme = raw.theme;
+      // v3.1 : le thème Blame! (sombre) et les câbles mono deviennent la base.
+      if (raw.v === 3 && (raw.theme === 'dark' || raw.theme === 'light')) ui.theme = raw.theme;
       if (Number(raw.zoom) > 0) ui.zoom = clamp(Number(raw.zoom), ZOOM_MIN, ZOOM_MAX);
       if (DOCK_TABS.includes(raw.dockTab)) ui.dockTab = raw.dockTab;
       if (typeof raw.dockOpen === 'boolean') ui.dockOpen = raw.dockOpen;
       if (Number.isFinite(Number(raw.dockH))) ui.dockH = clamp(Number(raw.dockH), 150, 900);
       if (raw.pickStyle === 'any' || STYLES.some((s) => s.id === raw.pickStyle)) ui.pickStyle = raw.pickStyle;
-      if (raw.cables === 'mono' || raw.cables === 'color') ui.cables = raw.cables;
+      if (raw.v === 3 && (raw.cables === 'mono' || raw.cables === 'color')) ui.cables = raw.cables;
     } catch (_) { /* préférences indisponibles */ }
   }
 
   function saveUiPrefs() {
     try {
       localStorage.setItem(UI_KEY, JSON.stringify({
-        theme: ui.theme, zoom: ui.zoom, dockTab: ui.dockTab, dockOpen: ui.dockOpen, dockH: ui.dockH, pickStyle: ui.pickStyle, cables: ui.cables,
+        v: 3, theme: ui.theme, zoom: ui.zoom, dockTab: ui.dockTab, dockOpen: ui.dockOpen, dockH: ui.dockH, pickStyle: ui.pickStyle, cables: ui.cables,
       }));
     } catch (_) { /* stockage indisponible */ }
   }
@@ -1850,6 +1851,7 @@
     applyZoom();
     els.rack.scrollLeft = wx * z - px;
     els.rack.scrollTop = wy * z - py;
+    updateRulers();
     saveUiPrefs();
   }
 
@@ -2766,6 +2768,7 @@
     if (els.metaSeed) els.metaSeed.textContent = seedHex(state.seed);
     if (els.metaCables) els.metaCables.textContent = `${state.cables.length} de modulation`;
     renderTempoBits();
+    renderTicker();
   }
 
   function syncUi() {
@@ -2799,7 +2802,7 @@
   function applyTheme() {
     document.documentElement.setAttribute('data-theme', ui.theme);
     const meta = $('meta[name="theme-color"]');
-    if (meta) meta.setAttribute('content', ui.theme === 'dark' ? '#1d1d1d' : '#f3f3f1');
+    if (meta) meta.setAttribute('content', ui.theme === 'dark' ? '#0b0b0a' : '#d9d6cb');
   }
 
   function toggleTheme() {
@@ -2807,6 +2810,7 @@
     applyTheme();
     saveUiPrefs();
     requestCables();
+    updateRulers();
   }
 
   function isNarrow() {
@@ -2834,6 +2838,148 @@
     ui.dockOpen = true;
     applyDock();
     saveUiPrefs();
+  }
+
+  // -------------------------------------------------------------------------
+  // Décor du thème Blame! : mégastructure, règles, oscilloscope, bandeau
+  // (tout est dessiné par le code, aucune image)
+  // -------------------------------------------------------------------------
+
+  function buildMega() {
+    const box = $('#mega');
+    if (!box) return;
+    const r = mulberry32(0x0b1a3e03);
+    const W = 1600;
+    const H = 1000;
+    const vx = 830;
+    const vy = 420;
+    const f = (n) => n.toFixed(1);
+    let back = '';
+    let mid = '';
+    let front = '';
+    // couloirs en perspective vers le point de fuite
+    for (let i = 0; i < 36; i++) {
+      const a = (i / 36) * Math.PI * 2;
+      back += `<line x1="${vx}" y1="${vy}" x2="${f(vx + Math.cos(a) * 1500)}" y2="${f(vy + Math.sin(a) * 1500)}" class="mg-p"/>`;
+    }
+    for (let k = 1; k < 9; k++) {
+      const s = Math.pow(1.55, k) * 14;
+      back += `<rect x="${f(vx - s * 1.6)}" y="${f(vy - s)}" width="${f(s * 3.2)}" height="${f(s * 2)}" class="mg-p"/>`;
+    }
+    // tours et parois sans fin
+    for (let i = 0; i < 46; i++) {
+      const w = 18 + r() * 120;
+      const x = r() * (W + 100) - 50;
+      const top = -20 + r() * 560;
+      const far = Math.abs(x + w / 2 - vx) < 260 && r() < 0.7;
+      const cls = far ? 'mg-far' : 'mg-t';
+      mid += `<rect x="${f(x)}" y="${f(top)}" width="${f(w)}" height="${f(H - top + 20)}" class="${cls}"/>`;
+      const step = 6 + Math.floor(r() * 16);
+      let floors = '';
+      for (let y = top + step; y < H; y += step) floors += `M${f(x)} ${f(y)}h${f(w)}`;
+      mid += `<path d="${floors}" class="mg-f"/>`;
+      if (r() < 0.55) {
+        let win = '';
+        for (let y = top + 10; y < H; y += step * 2) for (let xx = x + 4; xx < x + w - 4; xx += 9) if (r() < 0.22) win += `M${f(xx)} ${f(y)}h3v2h-3z`;
+        mid += `<path d="${win}" class="${r() < 0.08 ? 'mg-wr' : 'mg-w'}"/>`;
+      }
+    }
+    // poutres colossales hachurées
+    for (let i = 0; i < 5; i++) {
+      const y = 120 + r() * 760;
+      const h = 14 + r() * 40;
+      front += `<rect x="-10" y="${f(y)}" width="${W + 20}" height="${f(h)}" class="mg-b"/><rect x="-10" y="${f(y)}" width="${W + 20}" height="${f(h)}" fill="url(#mg-hatch)" class="mg-bh"/>`;
+      for (let x = r() * 80; x < W; x += 60 + r() * 120) front += `<rect x="${f(x)}" y="${f(y - 4)}" width="6" height="${f(h + 8)}" class="mg-b"/>`;
+    }
+    // conduits et câbles géants
+    for (let i = 0; i < 9; i++) {
+      const x1 = r() * W;
+      const x2 = r() * W;
+      const y1 = r() * 300;
+      const y2 = 500 + r() * 500;
+      const sag = 200 + r() * 400;
+      front += `<path d="M${f(x1)} ${f(y1)} C${f(x1)} ${f(y1 + sag)} ${f(x2)} ${f(y2 - sag * 0.3)} ${f(x2)} ${f(y2)}" class="mg-c" style="stroke-width:${f(2 + r() * 9)}"/>`;
+    }
+    // silhouette minuscule sur une poutre : l'échelle de la structure
+    const hx = 1180;
+    const hy = 612;
+    front += `<path d="M${hx} ${hy}h2v-2h-2zM${hx - 1} ${hy + 2}h4v6h-4zM${hx - 1} ${hy + 8}h1v6h-1zM${hx + 2} ${hy + 8}h1v6h-1z" class="mg-man"/><rect x="${hx - 40}" y="${hy + 14}" width="140" height="3" class="mg-b"/>`;
+    box.innerHTML = `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid slice"><defs><pattern id="mg-hatch" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="7" class="mg-hl"/></pattern></defs><g class="mg-back">${back}</g><g class="mg-mid">${mid}</g><g class="mg-front">${front}</g><text x="1560" y="960" text-anchor="end" class="mg-kanji">超構造体</text><text x="1560" y="990" text-anchor="end" class="mg-label">MEGASTRUCTURE // NIVEAU 03 // SECTEUR MW-7</text><text x="40" y="980" class="mg-goth">Modula Wrecked</text></svg>`;
+  }
+
+  function updateRulers() {
+    const rx = $('#ruler-x');
+    const ry = $('#ruler-y');
+    if (!rx || !ry || ui.theme !== 'dark') return;
+    const z = ui.zoom || 1;
+    const step = 120;
+    const sx = els.rack.scrollLeft / z;
+    const sy = els.rack.scrollTop / z;
+    const wpx = els.rack.clientWidth / z;
+    const hpx = els.rack.clientHeight / z;
+    let hx = '';
+    for (let v = Math.floor(sx / step) * step; v < sx + wpx; v += step) hx += `<span style="left:${((v - sx) * z).toFixed(1)}px">${String(v).padStart(4, '0')}</span>`;
+    let hy = '';
+    for (let v = Math.floor(sy / step) * step; v < sy + hpx; v += step) hy += `<span style="top:${((v - sy) * z).toFixed(1)}px">${String(v).padStart(4, '0')}</span>`;
+    rx.innerHTML = hx;
+    ry.innerHTML = hy;
+    rx.style.setProperty('--off', `${(-(sx % 12) * z).toFixed(1)}px`);
+    ry.style.setProperty('--off', `${(-(sy % 12) * z).toFixed(1)}px`);
+    rx.style.setProperty('--tick', `${(12 * z).toFixed(2)}px`);
+    ry.style.setProperty('--tick', `${(12 * z).toFixed(2)}px`);
+  }
+
+  let scopeBuf = null;
+  function paintScope() {
+    const line = $('#scope-line');
+    if (!line || ui.theme !== 'dark') return;
+    const n = 60;
+    let pts = '';
+    if (player.anL && wantPlay && player.playing) {
+      if (!scopeBuf) scopeBuf = new Float32Array(player.anL.fftSize);
+      player.anL.getFloatTimeDomainData(scopeBuf);
+      const stepN = Math.floor(scopeBuf.length / n);
+      for (let i = 0; i < n; i++) pts += `${((i / (n - 1)) * 120).toFixed(1)},${(14 - clamp(scopeBuf[i * stepN] * 26, -13, 13)).toFixed(1)} `;
+    } else {
+      for (let i = 0; i < n; i++) pts += `${((i / (n - 1)) * 120).toFixed(1)},${(14 + (Math.random() - 0.5) * 0.8).toFixed(1)} `;
+    }
+    line.setAttribute('points', pts.trim());
+  }
+
+  function flickerNetGene(any) {
+    const el = $('#netgene');
+    if (!el || ui.theme !== 'dark') return;
+    const blocks = '░▒▓█';
+    let t = '';
+    for (let i = 0; i < 6; i++) t += blocks[Math.floor(Math.random() * (any ? 4 : 2))];
+    el.textContent = t;
+  }
+
+  function renderTicker() {
+    const el = $('#ticker');
+    if (!el) return;
+    const parts = [
+      `RACK_${pad2(activeRack + 1)}`,
+      `${styleName(state.styleId).toUpperCase()} ${state.bpm} BPM`,
+      keyLabel().toUpperCase(),
+      `GRAINE ${seedHex(state.seed)}`,
+      `${state.cables.length} CÂBLE(S) DE MODULATION`,
+      'NET TERMINAL GENE : NON DÉTECTÉ',
+      'SAFEGUARD : VEILLE',
+      'ÉMETTEUR GRAVITATIONNEL : HORS LIGNE',
+      'NIVEAU 03 · SECTEUR MW-7 · 超構造体',
+      'MOTEUR RUST · WAV 24 BITS · STEMS · MIDI',
+      'OPEN SOURCE · MIT · AUCUNE IMAGE GÉNÉRÉE',
+    ];
+    const line = parts.map((t) => `<span>${t}</span><i>▓</i>`).join('');
+    el.innerHTML = line + line;
+  }
+
+  function hideBoot() {
+    const boot = $('#boot');
+    if (!boot || boot.classList.contains('gone')) return;
+    boot.classList.add('gone');
+    setTimeout(() => boot.remove(), 700);
   }
 
   function applyCableMode() {
@@ -3016,6 +3162,7 @@
     }
     const tabMeter = els.rackTabs && $('.rtab.active .rtab-meter', els.rackTabs);
     if (tabMeter) tabMeter.style.setProperty('--m', Math.max(masterLevel.L, masterLevel.R).toFixed(3));
+    paintScope();
     const lvl = Math.max(masterLevel.L, masterLevel.R);
     if (modRefs.leds.out) modRefs.leds.out.classList.toggle('on', lvl > 0.55);
     paintOrb(lvl);
@@ -3082,6 +3229,7 @@
     }
     if (modRefs.leds.clock) modRefs.leds.clock.classList.toggle('on', step % 4 === 0);
     if (modRefs.leds.seq) modRefs.leds.seq.classList.toggle('on', any);
+    if (step % 2 === 0) flickerNetGene(any);
     if (modRefs.leds.mix) modRefs.leds.mix.classList.toggle('on', any);
     if (modRefs.leds.drive) modRefs.leds.drive.classList.toggle('on', any && state.fx.drive > 0.05);
     if (modRefs.leds.delay) modRefs.leds.delay.classList.toggle('on', step % 4 === 3 && state.fx.delay > 0.02);
@@ -4874,6 +5022,10 @@
     setTool('select');
     applyCableMode();
     loadMidiMap();
+    buildMega();
+    els.rack.addEventListener('scroll', () => requestAnimationFrame(updateRulers), { passive: true });
+    window.addEventListener('resize', () => requestAnimationFrame(updateRulers));
+    setTimeout(hideBoot, 3500);
     racksReady = true;
     storeActiveRack();
     applyDock();
@@ -4883,7 +5035,7 @@
     setStatus('PRÊT');
     if (!ui.zoom) fitZoom(true);
     else applyZoom();
-    requestAnimationFrame(() => drawCables());
+    requestAnimationFrame(() => { drawCables(); updateRulers(); });
     if (restored) setInspector('Session restaurée. Choisissez un style puis Aléatoire, ou continuez où vous en étiez.');
     try {
       if (window.ModulaEngine) {
@@ -4892,7 +5044,9 @@
         if (els.engineTag) els.engineTag.textContent = mode === 'api' ? 'RUST · LOCAL' : 'RUST · WASM';
       }
       await performRender();
+      hideBoot();
     } catch (err) {
+      hideBoot();
       onRenderError(err);
     }
   }

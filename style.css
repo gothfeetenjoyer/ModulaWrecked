@@ -2,12 +2,29 @@
    Interface de DAW modulaire : grille claire, modules blancs, boutons noirs et
    orange, câbles colorés. Thème sombre disponible. Aucune image : SVG et CSS. */
 
-/* Polices libres (OFL) chargées depuis Google Fonts : Inter et IBM Plex Mono. */
+
+/* Polices libres (SIL OFL 1.1, voir LICENSES/) servies par le site lui-même :
+   Inter, IBM Plex Mono, Tektur, Silkscreen (pixel), UnifrakturCook (gothique). */
+@font-face { font-family: 'Inter'; font-weight: 400; font-display: swap; src: url('fonts/inter-latin-400-normal.woff2') format('woff2'); }
+@font-face { font-family: 'Inter'; font-weight: 500; font-display: swap; src: url('fonts/inter-latin-500-normal.woff2') format('woff2'); }
+@font-face { font-family: 'Inter'; font-weight: 600; font-display: swap; src: url('fonts/inter-latin-600-normal.woff2') format('woff2'); }
+@font-face { font-family: 'Inter'; font-weight: 700; font-display: swap; src: url('fonts/inter-latin-700-normal.woff2') format('woff2'); }
+@font-face { font-family: 'IBM Plex Mono'; font-weight: 400; font-display: swap; src: url('fonts/ibm-plex-mono-latin-400-normal.woff2') format('woff2'); }
+@font-face { font-family: 'IBM Plex Mono'; font-weight: 500; font-display: swap; src: url('fonts/ibm-plex-mono-latin-500-normal.woff2') format('woff2'); }
+@font-face { font-family: 'IBM Plex Mono'; font-weight: 600; font-display: swap; src: url('fonts/ibm-plex-mono-latin-600-normal.woff2') format('woff2'); }
+@font-face { font-family: 'Tektur'; font-weight: 500; font-display: swap; src: url('fonts/tektur-latin-500-normal.woff2') format('woff2'); }
+@font-face { font-family: 'Tektur'; font-weight: 700; font-display: swap; src: url('fonts/tektur-latin-700-normal.woff2') format('woff2'); }
+@font-face { font-family: 'Tektur'; font-weight: 800; font-display: swap; src: url('fonts/tektur-latin-800-normal.woff2') format('woff2'); }
+@font-face { font-family: 'Silkscreen'; font-weight: 400; font-display: swap; src: url('fonts/silkscreen-latin-400-normal.woff2') format('woff2'); }
+@font-face { font-family: 'Silkscreen'; font-weight: 700; font-display: swap; src: url('fonts/silkscreen-latin-700-normal.woff2') format('woff2'); }
+@font-face { font-family: 'UnifrakturCook'; font-weight: 700; font-display: swap; src: url('fonts/unifrakturcook-latin-700-normal.woff2') format('woff2'); }
 
 :root {
   --font: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif;
   --mono: 'IBM Plex Mono', ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
   --display: 'Tektur', 'Arial Black', 'Inter', sans-serif;
+  --pixel: 'Silkscreen', 'IBM Plex Mono', monospace;
+  --goth: 'UnifrakturCook', 'Times New Roman', serif;
 
   /* Thème papier (NieR) : gris-beige, encre, une seule alerte rouge. */
   --accent: #e5372a;
@@ -4571,4 +4588,801 @@ kbd {
 
 .bm-plug {
   stroke: none;
+}
+
+/* =========================================================================
+   v3.1 — Blame! maximaliste (thème de base) · le thème clair reste épuré
+   ========================================================================= */
+
+.app {
+  grid-template-rows: var(--topbar-h) minmax(0, 1fr) auto;
+}
+
+/* Le thème clair est classique : aucun décor. */
+:root[data-theme='light'] .deco {
+  display: none !important;
+}
+
+/* Logo serpent-mégastructure (pixel art) */
+.snake {
+  display: block;
+  image-rendering: pixelated;
+}
+
+.snake .px1,
+.snake .px5 {
+  fill: var(--ink);
+}
+
+.snake .px2 {
+  fill: var(--bg);
+}
+
+.snake .px3,
+.snake .px4 {
+  fill: var(--accent);
+}
+
+.brand-mark {
+  width: 46px;
+  height: 37px;
+}
+
+.brand-mark .snake {
+  width: 46px;
+  height: 37px;
+}
+
+:root[data-theme='dark'] {
+  --bg: #090908;
+  --bg-2: #10100f;
+  --panel: #0d0d0c;
+  --panel-2: #121211;
+  --ink: #dddbd3;
+  --ink-2: #a9a79f;
+  --muted: #74726b;
+  --line: rgba(221, 219, 211, 0.13);
+  --line-2: rgba(221, 219, 211, 0.42);
+  --canvas: #0a0a09;
+  --mod: #131312;
+  --mod-line: #8d8b84;
+  --mod-ink: #dddbd3;
+  --mod-ink-2: #9d9b93;
+  --mod-head: #050505;
+  --mod-head-ink: #dddbd3;
+  --mod-shadow: 0 0 0 1px #000, 8px 8px 0 rgba(0, 0, 0, 0.55);
+  --knob: #0d0d0c;
+  --knob-edge: #cfcdc5;
+  --knob-ptr: #dddbd3;
+  --out-tile: #dddbd3;
+  --out-ink: #090908;
+  --lcd: #030303;
+  --lcd-ink: #dddbd3;
+  --cab-shade: #000;
+  --rust: #6e2a1c;
+  --steel: #1c1c1a;
+}
+
+/* Grain, trames et lignes de balayage sur tout l'écran */
+:root[data-theme='dark'] body::before,
+:root[data-theme='dark'] body::after {
+  content: '';
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 95;
+}
+
+:root[data-theme='dark'] body::before {
+  background: repeating-linear-gradient(to bottom, transparent 0 2px, rgba(0, 0, 0, 0.22) 2px 3px);
+  opacity: 0.55;
+}
+
+:root[data-theme='dark'] body::after {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 .55 0'/%3E%3C/filter%3E%3Crect width='180' height='180' filter='url(%23n)'/%3E%3C/svg%3E");
+  opacity: 0.07;
+  mix-blend-mode: screen;
+  box-shadow: inset 0 0 160px 40px rgba(0, 0, 0, 0.75);
+}
+
+/* Trame d'acier hachurée réutilisable */
+:root[data-theme='dark'] .topbar,
+:root[data-theme='dark'] .rail,
+:root[data-theme='dark'] .toolbar,
+:root[data-theme='dark'] .rack-tabs-row,
+:root[data-theme='dark'] .dock-head {
+  background:
+    repeating-linear-gradient(135deg, rgba(221, 219, 211, 0.025) 0 1px, transparent 1px 5px),
+    var(--bg);
+}
+
+:root[data-theme='dark'] .topbar {
+  border-bottom: 1px solid var(--line-2);
+  box-shadow: 0 1px 0 #000, 0 3px 0 rgba(221, 219, 211, 0.08);
+}
+
+:root[data-theme='dark'] .brand-name {
+  font-size: 19px;
+  text-shadow: 2px 0 0 rgba(229, 55, 42, 0.45);
+}
+
+/* Boutons à coins coupés */
+:root[data-theme='dark'] .act,
+:root[data-theme='dark'] .chip,
+:root[data-theme='dark'] .pchip,
+:root[data-theme='dark'] .tb-btn,
+:root[data-theme='dark'] .bpm-box,
+:root[data-theme='dark'] .pos-box,
+:root[data-theme='dark'] .big-btn,
+:root[data-theme='dark'] .bank-card,
+:root[data-theme='dark'] .rtab,
+:root[data-theme='dark'] .tab-add,
+:root[data-theme='dark'] .link-btn {
+  clip-path: polygon(0 0, calc(100% - 7px) 0, 100% 7px, 100% 100%, 7px 100%, 0 calc(100% - 7px));
+  border: 0;
+  box-shadow: inset 0 0 0 1px var(--line-2);
+  background:
+    linear-gradient(225deg, var(--line-2) 0 5px, transparent 5px) top right / 10px 10px no-repeat,
+    linear-gradient(45deg, var(--line-2) 0 5px, transparent 5px) bottom left / 10px 10px no-repeat,
+    linear-gradient(to bottom, rgba(221, 219, 211, 0.05), transparent 60%),
+    var(--bg-2);
+}
+
+:root[data-theme='dark'] .rtab {
+  clip-path: polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 0 100%);
+}
+
+:root[data-theme='dark'] .act:hover:not(:disabled),
+:root[data-theme='dark'] .chip:hover,
+:root[data-theme='dark'] .pchip:hover,
+:root[data-theme='dark'] .tb-btn:hover,
+:root[data-theme='dark'] .big-btn:hover:not(:disabled),
+:root[data-theme='dark'] .bank-card:hover {
+  box-shadow: inset 0 0 0 1px var(--ink), inset 0 0 18px rgba(229, 55, 42, 0.18);
+}
+
+:root[data-theme='dark'] .chip.active,
+:root[data-theme='dark'] .rtab.active,
+:root[data-theme='dark'] .bank-card.on {
+  background:
+    repeating-linear-gradient(135deg, rgba(0, 0, 0, 0.12) 0 2px, transparent 2px 6px),
+    var(--ink);
+  color: var(--bg);
+}
+
+:root[data-theme='dark'] .rtab.active .rtab-style,
+:root[data-theme='dark'] .rtab.active .rtab-x {
+  color: #3a3935;
+}
+
+:root[data-theme='dark'] .rtab.active .rtab-db {
+  border-color: #3a3935;
+  color: var(--bg);
+}
+
+:root[data-theme='dark'] .tb-play.is-playing {
+  background: var(--accent);
+  color: #fff;
+  box-shadow: inset 0 0 0 1px var(--accent), 0 0 14px rgba(229, 55, 42, 0.55);
+}
+
+/* Bouton Aléatoire : bande de danger et parasites au survol */
+:root[data-theme='dark'] .act-primary {
+  position: relative;
+  padding-left: 30px;
+  background:
+    repeating-linear-gradient(-45deg, #090908 0 6px, transparent 6px 12px) left top / 18px 100% no-repeat,
+    linear-gradient(to bottom, #f0513f, var(--accent) 55%, #b4241a);
+  box-shadow: inset 0 0 0 1px #ff7a68, 0 0 22px rgba(229, 55, 42, 0.35);
+  text-shadow: 1px 1px 0 rgba(0, 0, 0, 0.45);
+}
+
+:root[data-theme='dark'] .act-primary:hover:not(:disabled) {
+  animation: glitch 0.35s steps(2) infinite;
+}
+
+@keyframes glitch {
+  0% { text-shadow: 2px 0 #fff, -2px 0 #000; transform: translate(0); }
+  33% { text-shadow: -2px 0 #fff, 2px 0 #000; transform: translate(1px, -1px); }
+  66% { text-shadow: 1px 1px #000, -1px -1px #fff; transform: translate(-1px, 1px); }
+  100% { text-shadow: 2px 0 #fff, -2px 0 #000; transform: translate(0); }
+}
+
+:root[data-theme='dark'] .tb-label {
+  font-family: var(--pixel);
+  font-size: 9px;
+  letter-spacing: 0.08em;
+  color: var(--accent);
+  background: repeating-linear-gradient(0deg, rgba(221, 219, 211, 0.04) 0 1px, transparent 1px 3px);
+}
+
+:root[data-theme='dark'] .rail-code,
+:root[data-theme='dark'] .chip-n,
+:root[data-theme='dark'] .mod-brand,
+:root[data-theme='dark'] .bank-n,
+:root[data-theme='dark'] .rtab-name {
+  font-family: var(--pixel);
+  letter-spacing: 0.06em;
+}
+
+:root[data-theme='dark'] .rail-btn {
+  clip-path: polygon(0 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%);
+  border-color: var(--line-2);
+}
+
+:root[data-theme='dark'] .rail-btn.active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}
+
+.rail-vert {
+  writing-mode: vertical-rl;
+  transform: rotate(180deg);
+  font-family: var(--mono);
+  font-size: 9px;
+  letter-spacing: 0.2em;
+  color: var(--muted);
+  padding: 10px 0;
+  white-space: nowrap;
+}
+
+/* Oscilloscope et indicateur NET-GENE */
+.scope {
+  align-self: center !important;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: 12px;
+  padding: 0 8px;
+  height: 34px;
+  box-shadow: inset 0 0 0 1px var(--line-2);
+  background: #030303;
+}
+
+.scope-lab,
+.netgene span,
+.netgene small {
+  font-family: var(--pixel);
+  font-size: 8px;
+  color: var(--muted);
+  letter-spacing: 0.06em;
+}
+
+.scope svg {
+  width: 96px;
+  height: 28px;
+  overflow: hidden;
+}
+
+.scope-grid {
+  stroke: rgba(221, 219, 211, 0.12);
+  stroke-width: 0.5;
+  fill: none;
+}
+
+#scope-line {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 1.2;
+  vector-effect: non-scaling-stroke;
+  filter: drop-shadow(0 0 2px rgba(229, 55, 42, 0.9));
+}
+
+.netgene {
+  align-self: center !important;
+  display: grid !important;
+  grid-template-columns: auto auto;
+  column-gap: 8px;
+  margin-left: 10px;
+  line-height: 1.15;
+}
+
+.netgene b {
+  font-family: var(--mono);
+  font-size: 12px;
+  color: var(--ink);
+  letter-spacing: -0.05em;
+}
+
+.netgene small {
+  grid-column: 1 / -1;
+  color: var(--accent);
+}
+
+/* Mégastructure en fond du rack, règles graduées, bande de danger */
+:root[data-theme='dark'] .workspace {
+  background: #050505;
+  overflow: hidden;
+}
+
+.mega {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.mega svg {
+  width: 100%;
+  height: 100%;
+}
+
+.mg-p { stroke: rgba(221, 219, 211, 0.08); stroke-width: 1; fill: none; }
+.mg-t { fill: #0c0c0b; stroke: rgba(221, 219, 211, 0.2); stroke-width: 1; }
+.mg-far { fill: #070707; stroke: rgba(221, 219, 211, 0.06); stroke-width: 1; }
+.mg-f { stroke: rgba(221, 219, 211, 0.1); stroke-width: 1; fill: none; }
+.mg-w { fill: rgba(221, 219, 211, 0.26); }
+.mg-wr { fill: rgba(229, 55, 42, 0.55); }
+.mg-b { fill: #10100f; stroke: rgba(221, 219, 211, 0.26); stroke-width: 1; }
+.mg-bh { opacity: 0.6; }
+.mg-hl { stroke: rgba(221, 219, 211, 0.2); stroke-width: 1; }
+.mg-c { fill: none; stroke: #1b1b19; stroke-linecap: butt; }
+.mg-man { fill: rgba(221, 219, 211, 0.55); }
+.mg-kanji { font-size: 120px; font-weight: 700; fill: none; stroke: rgba(221, 219, 211, 0.16); stroke-width: 1.2; }
+.mg-label { font-family: var(--pixel); font-size: 16px; fill: rgba(221, 219, 211, 0.18); letter-spacing: 3px; }
+.mg-goth { font-family: var(--goth); font-size: 64px; fill: rgba(229, 55, 42, 0.1); }
+
+:root[data-theme='dark'] .canvas {
+  background-color: transparent;
+  z-index: 1;
+}
+
+.ruler {
+  position: absolute;
+  z-index: 6;
+  pointer-events: none;
+  background-color: rgba(5, 5, 5, 0.88);
+  font-family: var(--pixel);
+  font-size: 7px;
+  color: var(--muted);
+  overflow: hidden;
+}
+
+.ruler-x {
+  left: 18px;
+  right: 0;
+  top: 0;
+  height: 16px;
+  border-bottom: 1px solid var(--line-2);
+  background-image: repeating-linear-gradient(90deg, var(--line-2) 0 1px, transparent 1px var(--tick, 12px));
+  background-size: 100% 4px;
+  background-repeat: repeat-x;
+  background-position: var(--off, 0) 100%;
+}
+
+.ruler-y {
+  left: 0;
+  top: 16px;
+  bottom: 0;
+  width: 18px;
+  border-right: 1px solid var(--line-2);
+  background-image: repeating-linear-gradient(0deg, var(--line-2) 0 1px, transparent 1px var(--tick, 12px));
+  background-size: 4px 100%;
+  background-repeat: repeat-y;
+  background-position: 100% var(--off, 0);
+}
+
+.ruler span {
+  position: absolute;
+  white-space: nowrap;
+}
+
+.ruler-x span {
+  top: 2px;
+  padding-left: 3px;
+  border-left: 1px solid var(--ink);
+  height: 14px;
+}
+
+.ruler-y span {
+  left: 1px;
+  writing-mode: vertical-rl;
+  transform: rotate(180deg);
+  padding-bottom: 3px;
+  border-bottom: 1px solid var(--ink);
+}
+
+:root[data-theme='dark'] .workspace .canvas {
+  top: 16px;
+  left: 18px;
+}
+
+.hazard {
+  position: absolute;
+  z-index: 6;
+  right: 0;
+  top: 16px;
+  width: 22px;
+  height: 260px;
+  pointer-events: none;
+  background: repeating-linear-gradient(-45deg, var(--accent) 0 7px, #090908 7px 14px);
+  opacity: 0.85;
+}
+
+.hazard span {
+  position: absolute;
+  inset: 0;
+  writing-mode: vertical-rl;
+  font-family: var(--pixel);
+  font-size: 7px;
+  letter-spacing: 0.15em;
+  color: #fff;
+  background: #090908;
+  margin: 26px 5px;
+  text-align: center;
+  line-height: 12px;
+}
+
+:root[data-theme='dark'] .workspace::before {
+  left: 26px;
+  top: 24px;
+  width: 30px;
+  height: 30px;
+  border-width: 2px 0 0 2px;
+  border-color: var(--accent);
+}
+
+:root[data-theme='dark'] .workspace::after {
+  right: 30px;
+  top: 24px;
+  width: 30px;
+  height: 30px;
+  border-width: 2px 2px 0 0;
+  border-color: var(--accent);
+}
+
+/* Modules : acier martelé, rivets, coin coupé */
+:root[data-theme='dark'] .mod {
+  clip-path: polygon(0 0, 100% 0, 100% calc(100% - 9px), calc(100% - 9px) 100%, 0 100%);
+  background:
+    radial-gradient(circle at 7px calc(100% - 20px), #5c5b56 0 1.6px, #000 2.2px, transparent 2.8px),
+    radial-gradient(circle at calc(100% - 7px) 31px, #5c5b56 0 1.6px, #000 2.2px, transparent 2.8px),
+    radial-gradient(circle at 7px 31px, #5c5b56 0 1.6px, #000 2.2px, transparent 2.8px),
+    linear-gradient(-45deg, transparent 0 6px, var(--mod-line) 6px 7px, transparent 7px) bottom right / 10px 10px no-repeat,
+    repeating-linear-gradient(135deg, rgba(221, 219, 211, 0.018) 0 1px, transparent 1px 4px),
+    linear-gradient(to bottom, #171716, #0f0f0e);
+}
+
+:root[data-theme='dark'] .mod-head {
+  height: 22px;
+  border-bottom: 1px solid var(--mod-line);
+  background:
+    repeating-linear-gradient(-45deg, rgba(221, 219, 211, 0.07) 0 2px, transparent 2px 6px) right / 46% 100% no-repeat,
+    #050505;
+}
+
+:root[data-theme='dark'] .mod-title {
+  font-family: var(--display);
+  font-weight: 700;
+  font-size: 10.5px;
+  letter-spacing: 0.08em;
+}
+
+:root[data-theme='dark'] .mod-led {
+  border-color: var(--accent);
+  opacity: 1;
+}
+
+:root[data-theme='dark'] .mod-bay {
+  background:
+    radial-gradient(circle at 5px 5px, #3a3935 0 1.4px, transparent 2px) 0 0 / 100% 100% no-repeat,
+    radial-gradient(circle at calc(100% - 5px) 5px, #3a3935 0 1.4px, transparent 2px) 0 0 / 100% 100% no-repeat,
+    #0a0a09;
+}
+
+:root[data-theme='dark'] .mod-foot {
+  font-family: var(--pixel);
+  font-size: 6px;
+  color: var(--accent);
+  opacity: 0.8;
+}
+
+:root[data-theme='dark'] .lcd {
+  background:
+    repeating-linear-gradient(to bottom, rgba(229, 55, 42, 0.07) 0 1px, transparent 1px 3px),
+    #030303;
+  color: #e9e3d0;
+  border: 1px solid #2a2927;
+  text-shadow: 0 0 6px rgba(233, 227, 208, 0.45);
+  box-shadow: inset 0 0 12px rgba(0, 0, 0, 0.9);
+}
+
+:root[data-theme='dark'] .kn-tick {
+  stroke: rgba(221, 219, 211, 0.4);
+}
+
+:root[data-theme='dark'] .kn-body {
+  fill: #0a0a09;
+  stroke: #cfcdc5;
+}
+
+:root[data-theme='dark'] .kn-cap {
+  stroke: #cfcdc5;
+  stroke-opacity: 0.35;
+}
+
+:root[data-theme='dark'] .kn-orange .kn-body {
+  fill: var(--accent);
+  stroke: #ff7a68;
+  filter: drop-shadow(0 0 4px rgba(229, 55, 42, 0.55));
+}
+
+:root[data-theme='dark'] .jk-hole {
+  border-color: #bdbbb3;
+  background: radial-gradient(circle, #000 0 32%, #2b2a27 36% 55%, #8d8b84 58% 100%);
+}
+
+:root[data-theme='dark'] .jk-out {
+  background: linear-gradient(to bottom, #dddbd3, #b5b3ab);
+}
+
+:root[data-theme='dark'] .jk-out .jk-hole {
+  border-color: #090908;
+  background: radial-gradient(circle, #000 0 32%, #2b2a27 36% 55%, #5d5c57 58% 100%);
+}
+
+/* Câbles monochromes : gaine noire, âme claire, modulation rouge */
+:root[data-theme='dark'] .cables-mono .cab {
+  --c: #c9c7bf !important;
+}
+
+:root[data-theme='dark'] .cables-mono .cab-mod {
+  --c: var(--accent) !important;
+}
+
+:root[data-theme='dark'] .cables-mono .cab-shade {
+  stroke: #000;
+  stroke-width: 6.4;
+}
+
+:root[data-theme='dark'] .cables-mono .cab-mod .cab-line {
+  filter: drop-shadow(0 0 3px rgba(229, 55, 42, 0.75));
+}
+
+/* Panneau du bas */
+:root[data-theme='dark'] .dock {
+  border-top: 0;
+  box-shadow: 0 -1px 0 var(--line-2);
+}
+
+:root[data-theme='dark'] .dock::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: -6px;
+  height: 5px;
+  background: repeating-linear-gradient(-45deg, var(--accent) 0 6px, #090908 6px 12px);
+  opacity: 0.8;
+  pointer-events: none;
+}
+
+:root[data-theme='dark'] .dock-tab {
+  border: 0;
+  margin-top: 6px;
+  clip-path: polygon(0 100%, 8px 0, calc(100% - 8px) 0, 100% 100%);
+  background: var(--bg-2);
+  box-shadow: inset 0 1px 0 var(--line-2);
+  margin-right: -4px;
+  padding: 0 18px;
+}
+
+:root[data-theme='dark'] .dock-tab.active {
+  background: var(--accent);
+  color: #fff;
+}
+
+:root[data-theme='dark'] .dock-body {
+  background:
+    repeating-linear-gradient(0deg, rgba(221, 219, 211, 0.018) 0 1px, transparent 1px 4px),
+    var(--panel);
+}
+
+:root[data-theme='dark'] .sq-cell {
+  border-color: rgba(221, 219, 211, 0.2);
+  background: rgba(0, 0, 0, 0.35);
+}
+
+:root[data-theme='dark'] .sq-cell.on {
+  background: linear-gradient(to bottom, #e8e6de, #b9b7af);
+  color: #090908;
+}
+
+:root[data-theme='dark'] .sq-cell.on.acc {
+  background: linear-gradient(to bottom, #f0513f, #b4241a);
+  color: #fff;
+}
+
+:root[data-theme='dark'] .bank-card b {
+  font-family: var(--goth);
+  font-weight: 700;
+  font-size: 22px;
+  letter-spacing: 0;
+  line-height: 1.1;
+}
+
+:root[data-theme='dark'] .bank-card.on small,
+:root[data-theme='dark'] .bank-card.on .bank-t {
+  color: #2a2927;
+  opacity: 1;
+}
+
+/* Bandeau défilant (pied d'écran) */
+.ticker {
+  height: 24px;
+  display: flex;
+  align-items: stretch;
+  background: #030303;
+  border-top: 1px solid var(--line-2);
+  overflow: hidden;
+  z-index: 12;
+}
+
+.ticker-tag {
+  flex: none;
+  display: flex;
+  align-items: center;
+  padding: 0 10px;
+  background: var(--accent);
+  color: #fff;
+  font-family: var(--pixel);
+  font-size: 9px;
+}
+
+.ticker-win {
+  flex: 1;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+}
+
+.ticker-track {
+  display: flex;
+  gap: 14px;
+  white-space: nowrap;
+  font-family: var(--pixel);
+  font-size: 9px;
+  letter-spacing: 0.08em;
+  color: var(--ink-2);
+  animation: ticker 70s linear infinite;
+  padding-left: 14px;
+}
+
+.ticker-track i {
+  font-style: normal;
+  color: var(--accent);
+}
+
+@keyframes ticker {
+  to {
+    transform: translateX(-50%);
+  }
+}
+
+/* Écran de démarrage */
+.boot {
+  position: fixed;
+  inset: 0;
+  z-index: 120;
+  display: grid;
+  place-items: center;
+  background:
+    repeating-linear-gradient(to bottom, rgba(221, 219, 211, 0.03) 0 1px, transparent 1px 3px),
+    #050505;
+  transition: opacity 0.6s;
+}
+
+.boot.gone {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.boot-inner {
+  display: flex;
+  align-items: center;
+  gap: 28px;
+  padding: 24px;
+}
+
+.boot-logo .snake {
+  width: 150px;
+  height: 120px;
+  filter: drop-shadow(0 0 12px rgba(229, 55, 42, 0.35));
+}
+
+.boot-log {
+  margin: 0;
+  font-family: var(--pixel);
+  font-size: 11px;
+  line-height: 1.9;
+  color: #dddbd3;
+}
+
+.boot-cursor {
+  color: var(--accent);
+  animation: blink 0.7s steps(2) infinite;
+}
+
+/* Toast façon terminal */
+:root[data-theme='dark'] .toast {
+  background: #030303;
+  color: #dddbd3;
+  border: 1px solid var(--accent);
+  box-shadow: 0 0 22px rgba(229, 55, 42, 0.35);
+  font-family: var(--mono);
+}
+
+:root[data-theme='dark'] .toast #toast-text::before {
+  content: '> ';
+  color: var(--accent);
+}
+
+@media (max-width: 1500px) {
+  .netgene {
+    display: none !important;
+  }
+}
+
+@media (max-width: 1180px) {
+  .scope {
+    display: none;
+  }
+}
+
+@media (max-width: 900px) {
+  .ruler,
+  .hazard,
+  .rail-vert {
+    display: none;
+  }
+
+  :root[data-theme='dark'] .workspace .canvas {
+    top: 0;
+    left: 0;
+  }
+
+  .boot-inner {
+    flex-direction: column;
+  }
+
+  .brand-mark,
+  .brand-mark .snake {
+    width: 40px;
+    height: 32px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ticker-track {
+    animation: none;
+  }
+}
+
+:root[data-theme='dark'] .mod-dark {
+  background:
+    radial-gradient(circle at 7px calc(100% - 20px), #77756e 0 1.6px, #2a2927 2.2px, transparent 2.8px),
+    radial-gradient(circle at calc(100% - 7px) 31px, #77756e 0 1.6px, #2a2927 2.2px, transparent 2.8px),
+    radial-gradient(circle at 7px 31px, #77756e 0 1.6px, #2a2927 2.2px, transparent 2.8px),
+    repeating-linear-gradient(135deg, rgba(0, 0, 0, 0.04) 0 1px, transparent 1px 4px),
+    linear-gradient(to bottom, #e2e0d8, #bebcb4);
+}
+
+:root[data-theme='dark'] .mod-dark .mod-bay {
+  background: #cfcdc5;
+}
+
+:root[data-theme='dark'] .mod-dark .lcd,
+:root[data-theme='dark'] .mod-dark .led7 {
+  background: #030303;
+}
+
+#theme-btn {
+  flex: none;
+}
+
+@media (max-width: 1600px) {
+  .rack-id {
+    display: none;
+  }
 }
