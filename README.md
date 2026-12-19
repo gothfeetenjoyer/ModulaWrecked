@@ -1,6 +1,6 @@
 # ModulaWrecked
 
-**Alternative open source à Modu Rand** — générateur de racks modulaires aléatoires, câbles actifs, arrangeur 8 mesures avec fondus, 24 styles, 4 racks en onglets, mixage, stems WAV 24 bits et export MIDI. Moteur Rust, lecture continue sans coupure pendant les modifications, interface noir et blanc technique, aucune image.
+**Alternative open source et gratuite à Modu Rand** — choisissez un style, appuyez sur Aléatoire : un rack modulaire câblé arrive et joue. 13 modules sur une grille, câbles colorés et actifs que l’on rebranche à la souris, séquenceur A/B, arrangeur 8 mesures avec fondus et automation, mixeur, 24 styles + Tous + Sans règles, 8 racks en onglets, stems WAV 24 bits et MIDI. Moteur Rust (WebAssembly dans le navigateur), lecture continue sans coupure pendant les modifications, thème clair et sombre, aucune image.
 
 - **Version en ligne (PC et téléphone) :** https://gothfeetenjoyer.github.io/ModulaWrecked/
 - **Code source :** https://github.com/gothfeetenjoyer/ModulaWrecked
@@ -17,7 +17,7 @@ Ouvrez https://gothfeetenjoyer.github.io/ModulaWrecked/ depuis n’importe quel 
 - Le rendu WebAssembly tourne dans un **Web Worker** (`engine-worker.js`) : l’interface reste fluide pendant le calcul. La lecture utilise **Web Audio** : chaque nouveau rendu est fondu enchaîné avec le son en cours, à la même position musicale. Modifier un bouton, un pas, un câble, le tempo ou changer de rack **ne coupe jamais la lecture**.
 - Tout le calcul audio se fait **dans votre navigateur** : aucun son n’est envoyé sur un serveur, aucun compte n’est nécessaire.
 - Le site est hébergé gratuitement par **GitHub Pages**. À chaque envoi sur la branche `main`, GitHub Actions recompile le WebAssembly et republie le site.
-- Les polices libres (Archivo, Archivo Black, IBM Plex Mono) sont chargées depuis Google Fonts ; des polices de secours sont prévues.
+- Les polices libres (Inter, IBM Plex Mono) sont chargées depuis Google Fonts ; des polices de secours sont prévues.
 
 ## 2. Utilisation locale (Rust natif)
 
@@ -31,7 +31,7 @@ Puis ouvrez **http://127.0.0.1:3000**.
 
 - Variables facultatives : `MODULAWRECKED_HOST` (défaut `127.0.0.1`) et `MODULAWRECKED_PORT` (défaut `3000`).
 - Le serveur local sert l’interface et rend l’audio avec le moteur natif (`POST /api/render`), plus rapide que le WebAssembly.
-- `GET /api/health` renvoie `{"ok":true,"engine":"modulawrecked-rust","version":"1.3.0"}`.
+- `GET /api/health` renvoie `{"ok":true,"engine":"modulawrecked-rust","version":"2.0.0"}`.
 
 Pour compiler soi-même le moteur Web et le site statique :
 
@@ -46,80 +46,98 @@ cp target/wasm32-unknown-unknown/release/modulawrecked.wasm engine.wasm
 
 ## 3. Prise en main
 
-1. Choisissez un **style** parmi **24** : Techno, Acid, Electro, House, Breaks, Dub, Ambient, IDM, Trance, Industrial, Garage, Downtempo, Hard Techno, Schranz, Psytrance, Jungle, Drum & Bass, Footwork, Grime, Detroit, Chicago, Italo, Synthwave, EBM.
-2. Écoutez avec **LIRE** (ou la barre Espace). Le rack est généré avec un seed unique. Les câbles s’animent pendant la lecture.
-3. **ALÉATOIRE** (`R`) crée un nouveau rack dans le style courant. **VARIATION** (`V`) garde le patch et les câbles, change les motifs A/B et quelques boutons. **BOUTONS** (`K`) relance seulement les réglages. **ANNULER** (`Z` ou `Ctrl/Cmd+Z`) revient en arrière (40 étapes).
-4. Réglez les 4 boutons de chaque module (glisser verticalement, molette ou flèches, `Shift` pour les pas fins), le tempo, le **mixage** et les effets **DRIVE / DELAY / ESPACE / MASTER**.
-5. Cliquez les pas du **séquenceur** pour les activer ou les couper ; molette ou flèches sur une note pour changer sa hauteur ; `M` coupe, `S` met en solo, `L` verrouille la partie.
-6. Pour écrire une note : cliquez un pas **BASS** ou **LEAD** actif, puis une touche du **CLAVIER** en bas du séquenceur. La touche joue le son et règle la hauteur du pas.
-7. Câblez les modules, agencez les 8 mesures dans l’**arrangeur**, puis exportez.
+L’écran reprend l’organisation d’un DAW modulaire : barre de transport en haut, barre de génération (styles, actions, parties), onglets de racks, grand rack câblé au centre, panneaux en bas (Séquenceur, Arrangeur, Mixeur, Câbles, Projet, Aide). Thème clair par défaut, thème sombre avec le bouton ◐.
+
+1. Choisissez un **style** parmi **24**, ou **Tous** (un style tiré au hasard à chaque fois), ou **Sans règles** (chaque partie pioche son caractère dans un style différent, tempo et sons tirés au hasard). Double-clic sur un style : nouveau rack tout de suite.
+2. Appuyez sur **Aléatoire** (`R`) : un rack complet arrive, câblé et prêt à jouer. **Lire** (Espace) : les LED des modules clignotent, les vumètres bougent, les câbles de modulation s’animent.
+3. **Variation** (`V`) garde le patch et les câbles, change les motifs A/B et quelques boutons. **Boutons aléatoires** (`K`) relance seulement les réglages. **Annuler** (`Z` ou `Ctrl/Cmd+Z`, 40 étapes). **Effacer** vide tous les motifs et les câbles de modulation pour écrire à la main.
+4. La ligne **Parties** ajoute ou retire Kick, Clap, Hat, Bass, Lead, Pad. Une partie retirée reste hors circuit aux prochains Aléatoire ; une partie ajoutée sans motif en reçoit un.
+5. Tournez les boutons dans le rack (glisser verticalement, molette ou flèches, `Shift` pour les pas fins, **double-clic** : valeur par défaut). Une bulle affiche la valeur.
+6. Dans le **Séquenceur** (ou directement sur la grille du module *multi seq*), cliquez les pas ; molette ou flèches sur une note pour changer sa hauteur ; `M` coupe, `S` solo, cadenas = verrou, ↻ = relancer la partie. Un pas BASS / LEAD actif + une touche du **Clavier** écrit la note.
+7. Agencez les 8 mesures dans l’**Arrangeur**, réglez le **Mixeur**, puis exportez.
+
+### Le rack
+
+13 modules, chacun relié à une vraie fonction du moteur :
+
+| Module | Rôle | Réglages |
+| --- | --- | --- |
+| **clock** | horloge, tempo et swing | BPM, SWING, RUN |
+| **multi seq** | 6 pistes de 16 pas, motifs A/B | grille cliquable, A/B |
+| **kick**, **clap**, **metal** | batterie | 4 boutons chacun |
+| **acid** (module sombre) | basse monophonique, écran LED de la note jouée | CUTOFF, RESO, ENV MOD, DECAY, GATE, SAW/SQR/TRI |
+| **lead** | lead monophonique | idem |
+| **chord** | nappe d’accords, écran des accords | CUTOFF, ATTACK, RELEASE, DETUNE, GATE |
+| **mix 6** | 6 tranches | niveau, panoramique, M, S, vumètre |
+| **drive**, **tape delay**, **space**, **output** | bus master | DRIVE, départ delay (croche pointée ping-pong), réverbération, niveau + vumètre stéréo réel |
+
+- Les modules se **déplacent** en les glissant (la disposition est sauvegardée avec le rack). Le bouton ⊞ en bas à droite les remet en place.
+- Outils en bas à droite : **sélection** / **main** (défilement), zoom −/+ (ou `Ctrl` + molette, `+`, `−`), **ajuster** (`0`).
+- **Clic droit** sur un module : met en évidence ses câbles et les modules reliés. La barre **INFO** décrit chaque bouton, prise et câble au survol.
+- Le vumètre de sortie et celui du master lisent le vrai signal joué ; les vumètres de tranche montrent l’activité de chaque voie (déclenchements, accent, niveau).
 
 ### Raccourcis clavier
 
 | Touche | Action |
 | --- | --- |
 | `Espace` | Lire / pause |
-| `R` | Nouveau rack aléatoire (style courant) |
+| `R` | Nouveau rack aléatoire (style choisi) |
 | `V` | Variation du rack |
-| `K` | Relancer les boutons |
+| `K` | Boutons aléatoires |
 | `Z` ou `Ctrl/Cmd+Z` | Annuler |
 | `Ctrl/Cmd+S` | Exporter le mix WAV |
+| `Suppr` / `Retour arrière` | Retirer le câble sélectionné |
+| `Échap` | Annuler le câblage ou la sélection |
+| `+` / `−` / `0` | Zoom avant / arrière / ajuster |
 
-### Aide à la lecture et suivi des câbles
+### Racks, mixage, projet
 
-- La barre **INFO** sous l’en-tête du rack explique chaque bouton, chaque prise et chaque câble au survol ou au focus clavier.
-- **Clic droit** sur un module : met en évidence ses câbles et les modules reliés, avec le détail dans la barre INFO.
-- Cliquer une ligne de **CÂBLAGES** met aussi en évidence le câble correspondant dans le rack ; le survol d’une ligne éclaire son tracé.
-
-### Nouvelles options de jeu
-
-- **Verrouillage (`L`)** : une partie verrouillée n’est plus modifiée par **ALÉATOIRE**, **VARIATION**, **BOUTONS** ni par sa relance `↻`. Son arrangement est conservé.
-- **Mixage** : volume (0 à 150 %) et panoramique (gauche / centre / droite) pour chacune des 6 voies, plus un **MASTER** global (0 à 100 %). Le mix, les stems et le MIDI reflètent ces réglages.
-- **Fondus dans l’arrangeur** : la ligne **FONDU** ajoute une liaison par mesure (fonte de sortie de 0,16 s sur la mesure précédente et montée de 0,32 s sur la mesure marquée). Les fondus s’appliquent au mix et aux stems.
-- **Racks en onglets** : 4 onglets de racks (`R01` à `R04`). Un onglet vide crée un nouveau rack ; les onglets gardent chacun leur patch, leur arrangement et leur mixage.
-- **Projet** : la session (4 racks + onglet actif) est **sauvegardée automatiquement** dans le navigateur et restaurée à l’ouverture. **EXPORT .JSON** télécharge la session complète ; **IMPORT .JSON** recharge une session ou un rack unique.
-- **Clavier d’écriture** : 2 octaves (24 touches) avec écoute Web Audio ; il sert à régler la hauteur d’un pas BASS ou LEAD actif.
+- **Racks en onglets** : jusqu’à **8** racks (`+` pour en créer un, `×` pour le fermer, avec **Rétablir** dans la notification). Chaque onglet garde son patch, son arrangement, son mixage et sa disposition, et affiche son style, son tempo et son volume master.
+- **Verrouillage** : une partie verrouillée n’est plus modifiée par Aléatoire, Variation, Boutons aléatoires, Effacer ni par sa relance.
+- **Mixage** : volume (0 à 150 %) et panoramique pour chacune des 6 voies, bus FX (drive, delay, space) et **MASTER**. Le mix, les stems et le MIDI reflètent ces réglages.
+- **Projet** : la session est **sauvegardée automatiquement** dans le navigateur. **Exporter la session .JSON** / **Importer .JSON** (session complète ou rack seul ; les sessions 1.x s’ouvrent toujours).
 
 ## 4. Les câbles sont actifs
 
-Chaque module a une entrée **IN** et une sortie **OUT** bien visibles en bas de sa carte. Les prises sont agrandies et les connecteurs restent visibles sur les jacks. Les câbles sont **tracés au-dessus des modules** : ils descendent de la prise, circulent dans les **couloirs entre les cartes** puis dans le **bus en bas du rack** (gouttière dédiée), et remontent vers la prise d’entrée. Le trajet évite le corps des modules : les boutons ne sont jamais recouverts. Gaine noire épaisse, âme claire, connecteurs aux deux bouts et **étiquettes numérotées** alignées dans la gouttière, reprises dans la liste **CÂBLAGES**. Pendant la lecture, un flux animé parcourt les câbles.
+Le rack est entièrement câblé : horloge → séquenceur, gates et CV du séquenceur → voix, voix → mix, bus d’effets → sortie. Chaque câble a sa couleur, pend avec du mou et s’anime pendant la lecture.
 
-- Cliquez **OUT** sur le module source, puis **IN** sur le module destination. On peut aussi commencer par **IN** puis finir par **OUT**. Les prises sélectionnées et les prises candidates clignotent.
-- Recliquer sur le même jack annule la sélection ; cliquer à côté annule aussi.
-- Pour retirer un câble : cliquez le même trajet OUT → IN, ou utilisez le **×** dans le panneau **CÂBLAGES**.
-- Un module ne peut pas se câbler à lui-même. Limite : 12 câbles. Plusieurs sources peuvent viser la même entrée (leurs enveloppes s’additionnent, plafonnées à 1).
-- Un câble transporte l’**enveloppe d’activité** du module source (issue de ses pas, de ses accents et de sa gate, sur les motifs A/B réellement joués). Si la source est hors circuit ou coupée, elle ne module plus rien.
+- **Câbler** : glissez d’une prise à une autre (ou cliquez une prise puis la seconde). Les sorties sont sur fond sombre ; les prises compatibles clignotent.
+- **Retirer** : cliquez un câble puis `Suppr` ou le **×** de la bulle, ou clic droit sur le câble.
+- **ENV → MOD** (modulation, jusqu’à 12) : la sortie ENV d’une voie envoie son enveloppe d’activité (pas, accents, gate, motifs A/B réellement joués) vers l’entrée MOD d’une autre voie. Un module ne peut pas se moduler lui-même ; plusieurs sources sur la même entrée s’additionnent (plafond 1).
+- **OUT → mix** : retirer ce câble met la voie hors circuit ; le rebrancher la remet.
+- **G → TRIG** : retirer ce câble coupe la voie (mute) ; le rebrancher la rétablit.
+- Horloge, CV et bus d’effets sont fixes : ils montrent le chemin réel du signal dans le moteur.
 
-Effet réel dans le moteur Rust selon l’entrée de destination :
+Effet réel des câbles de modulation dans le moteur Rust selon l’entrée MOD :
 
-| Entrée | Effet du câble |
+| Entrée MOD | Effet du câble |
 | --- | --- |
-| **BASS**, **LEAD** | Ouvre le filtre passe-bas (jusqu’à +2,2 octaves au pic) et baisse le volume (jusqu’à 38 %). Exemple : `KICK → BASS`, `HAT → LEAD`. |
-| **PAD** | Pompe / ducking : le volume est réduit jusqu’à 86 % au rythme de la source. Exemple classique : `KICK → PAD`. |
-| **KICK**, **CLAP**, **HAT** | Hache le volume (réduction jusqu’à 72 %, 80 % et 82 %). Exemple : `HAT → CLAP`, `PAD → HAT`. |
+| **acid**, **lead** | Ouvre le filtre passe-bas (jusqu’à +2,2 octaves au pic) et baisse le volume (jusqu’à 38 %). Exemple : `kick → acid`, `metal → lead`. |
+| **chord** | Pompe / ducking : le volume est réduit jusqu’à 86 % au rythme de la source. Exemple classique : `kick → chord`. |
+| **kick**, **clap**, **metal** | Hache le volume (réduction jusqu’à 72 %, 80 % et 82 %). |
 
-Un rack neuf reçoit automatiquement 2 à 4 câbles choisis parmi les modules actifs.
+Un rack neuf reçoit automatiquement 2 à 4 câbles de modulation choisis parmi les voies actives.
 
 ## 5. Arrangeur (8 mesures)
 
 - Chaque ligne correspond à un module ; chaque colonne à une mesure.
-- Cliquez une case pour faire défiler : **A** (motif principal) → **B** (variante) → **·** (partie muette sur cette mesure) → **A**.
-- La ligne **FONDU** ajoute un fondu / liaison à l’entrée de la mesure cliquée (`≈` activé, `·` coupé).
+- Chaque clip est coloré comme sa voie et montre ses 16 pas. Cliquez un clip pour faire défiler : **A** (motif principal) → **B** (variante, hachuré) → **·** (vide sur cette mesure) → **A**.
+- La ligne **Fondus** ajoute un fondu / liaison à l’entrée de la mesure cliquée (`≈` activé, `·` coupé).
 - Le motif **B** se modifie dans le séquenceur : utilisez le sélecteur **MOTIF A / B** en haut du séquenceur. Les deux motifs ont leurs propres 16 pas, notes, accents, slides, charley ouvert et accords de nappe.
-- La ligne **FILTRE** est une automation par mesure (0 à 100) : elle ouvre ou ferme le filtre des parties **BASS**, **LEAD** et **PAD** (de −1,2 à +1,2 octave environ). 50 = réglage nominal.
-- La mesure en cours est mise en évidence dans l’en-tête de l’arrangeur pendant la lecture.
+- La ligne **Filtre** est une automation par mesure (0 à 100), dessinée comme une courbe : glissez ses points (ou flèches haut/bas). Elle ouvre ou ferme le filtre des voies **acid**, **lead** et **chord** (de −1,2 à +1,2 octave environ). 50 = réglage nominal.
+- Une tête de lecture parcourt l’arrangement pendant la lecture ; la mesure en cours est mise en évidence.
 - Un rack neuf reçoit une disposition, une courbe de filtre et parfois des fondus adaptés au style. **VARIATION** conserve l’arrangement, les câbles, l’automation et les fondus ; **ALÉATOIRE** régénère tout sauf les parties verrouillées.
-- Réactiver une partie depuis **PARTIES** réactive ses mesures si elles étaient toutes vides ; pour la nappe, un accord par défaut est ajouté aux motifs A et B.
+- Réactiver une partie (ligne Parties, câble OUT → mix ou clic sur un clip) réactive ses mesures si elles étaient toutes vides et lui donne un motif si elle n’en avait pas.
 
 ## 6. Exports
 
 ### Mix WAV
 
-Bouton **EXPORTER .WAV** (ou **MIX .WAV**, ou `Ctrl/Cmd+S`) : WAV PCM stéréo 44,1 kHz, **24 bits**, 8 mesures + 1,6 s de queue, fondu de sortie, normalisé à une crête de 0,9 × MASTER. Nom : `modulawrecked-<style>-<seed>.wav`. L’export concerne le **rack actif**.
+Bouton **WAV** de la barre du haut, **Mix .WAV** dans Projet, le bouton rond d’enregistrement ou `Ctrl/Cmd+S` : WAV PCM stéréo 44,1 kHz, **24 bits**, 8 mesures + 1,6 s de queue, fondu de sortie, normalisé à une crête de 0,9 × MASTER. Nom : `modulawrecked-<style>-<seed>.wav`. L’export concerne le **rack actif**.
 
 ### Stems
 
-Bouton **STEMS .ZIP** : 6 fichiers WAV 24 bits, même durée et même alignement que le mix :
+Bouton **Stems** (ou **Stems .ZIP** dans Projet) : 6 fichiers WAV 24 bits, même durée et même alignement que le mix :
 
 `01-kick.wav`, `02-clap.wav`, `03-hat.wav`, `04-bass.wav`, `05-lead.wav`, `06-pad.wav`
 
@@ -130,7 +148,7 @@ Bouton **STEMS .ZIP** : 6 fichiers WAV 24 bits, même durée et même alignement
 
 ### MIDI
 
-Bouton **MIDI .MID** : fichier Standard MIDI File format 1, 480 PPQ, 7 pistes :
+Bouton **MIDI** (ou **MIDI .MID** dans Projet) : fichier Standard MIDI File format 1, 480 PPQ, 7 pistes :
 
 - piste 0 : nom, tempo (BPM courant), signature 4/4 ;
 - pistes 1 à 6 : KICK, CLAP, HAT (canal 10, notes GM 36 / 39 / 42 ou 46), BASS (canal 1, programme 38), LEAD (canal 2, programme 80), PAD (canal 3, programme 89, accords complets) ;
@@ -143,7 +161,7 @@ Les programmes sont des suggestions General MIDI : à remplacer par vos instrume
 
 ### Projet JSON
 
-**EXPORT .JSON** télécharge la session complète (4 racks, onglet actif) dans `modulawrecked-<style>-<seed>-session.json`. **IMPORT .JSON** accepte ce format ou un fichier d’un seul rack. La session est aussi conservée automatiquement dans le stockage local du navigateur (clé `modulawrecked-session-v2`).
+**Exporter la session .JSON** télécharge la session complète (jusqu’à 8 racks, onglet actif, disposition des modules) dans `modulawrecked-<style>-<seed>-session.json`. **Importer .JSON** accepte ce format ou un fichier d’un seul rack. La session est aussi conservée automatiquement dans le stockage local du navigateur (clé `modulawrecked-session-v2`).
 
 ## 7. Comment c’est construit
 
@@ -152,7 +170,7 @@ Les programmes sont des suggestions General MIDI : à remplacer par vos instrume
 ├── .github/workflows/pages.yml   # compile le wasm + déploie GitHub Pages
 ├── Cargo.toml / Cargo.lock
 ├── LICENSE                      # MIT
-├── LICENSES/                    # licences OFL des polices
+├── LICENSES/                    # licences OFL des polices (Inter, IBM Plex Mono)
 ├── src/
 │   ├── lib.rs                   # bibliothèque + API WebAssembly exportée
 │   ├── main.rs                  # serveur HTTP local (Rust std uniquement)
@@ -160,7 +178,7 @@ Les programmes sont des suggestions General MIDI : à remplacer par vos instrume
 │   └── json.rs                  # analyseur JSON minimal
 ├── index.html
 ├── style.css
-├── app.js                       # interface, générateurs, arrangeur, MIDI/ZIP, session, clavier, lecture Web Audio
+├── app.js                       # générateurs, rack (modules, câbles, zoom), séquenceur, arrangeur, mixeur, MIDI/ZIP, session, lecture Web Audio
 ├── engine.js                    # client moteur : API locale ou WebAssembly dans un Web Worker
 ├── engine-worker.js             # worker de rendu WebAssembly (hors fil principal)
 └── engine.wasm                  # généré (non versionné)
@@ -172,8 +190,8 @@ Les programmes sont des suggestions General MIDI : à remplacer par vos instrume
 - **Mixage** : gain et panoramique par partie, master global, fondus par mesure, départs delay/réverbération, saturation douce, normalisation du mix ou niveaux relatifs des stems.
 - **Export** : WAV 24 bits écrit à la main ; ZIP « store » et MIDI écrits en JavaScript, sans bibliothèque.
 - **Lecture continue** : le WAV rendu est décodé en `AudioBuffer` (lecteur PCM 24 bits maison) et joué par Web Audio. Les boucles sont programmées à l’avance (corps + queue qui se chevauche). Quand un nouveau rendu arrive, l’ancien son et le nouveau se croisent sur 45 ms à la même position musicale (ou à la même fraction de boucle si le tempo ou le nombre de mesures change). Les rendus rapides sont regroupés : seul le dernier état est rendu, sans jamais interrompre le son.
-- **Interface** : HTML/CSS/JS natif, noir et blanc, typographie technique, châssis sombre, grille, repères, code-barres et SVG. Aucune image, aucun canvas, aucun framework. Les polices Archivo, Archivo Black et IBM Plex Mono sont sous licence SIL Open Font License (voir `LICENSES/`), servies par Google Fonts.
-- **Session** : 4 racks en onglets, sauvegarde automatique `localStorage`, export/import JSON, clavier d’écoute Web Audio.
+- **Interface** : HTML/CSS/JS natif, sans framework ni image. Rack sur grille avec zoom et défilement, modules en HTML, boutons rotatifs, câbles et icônes en SVG (courbes de Bézier avec du mou), thèmes clair et sombre en variables CSS. Polices Inter et IBM Plex Mono sous licence SIL Open Font License (voir `LICENSES/`), servies par Google Fonts.
+- **Session** : 8 racks en onglets, sauvegarde automatique `localStorage` (préférences d’affichage dans `modulawrecked-ui`), export/import JSON, clavier d’écoute Web Audio.
 
 ### API locale
 
@@ -197,9 +215,9 @@ Les programmes sont des suggestions General MIDI : à remplacer par vos instrume
 ## 8. Limites et points vérifiés
 
 - **Écoute** : l’équilibre sonore a été réglé par calculs et mesures (crêtes, niveaux par partie, enveloppes), pas validé à l’oreille au casque dans cet environnement. Les stems et le mix sont déterministes pour un même JSON.
-- **Navigateurs testés** : Chromium (desktop 1440 px et mobile 390 px, plus contrôle de mise en page de 320 à 1440 px). Safari, Firefox, iOS et Android réels n’ont pas été testés ici.
+- **Navigateurs testés** : Chrome (desktop 1440 px et mobile 390 px, thèmes clair et sombre), avec le moteur Rust local. Safari, Firefox, iOS et Android réels n’ont pas été testés ici.
 - **Compilation** : Linux x86_64 (native et WebAssembly) vérifiée. Windows et macOS n’ont pas été compilés ici ; le code n’utilise que la bibliothèque standard Rust.
-- **Périmètre** : 8 mesures de 16 pas, 6 parties, 24 styles, 4 racks, jusqu’à 12 câbles. Pas de VST3/AU, pas d’entrée MIDI matérielle ni de MIDI learn, pas de pistes audio, pas de marché communautaire, automation limitée au filtre et aux fondus, pas de chargement d’échantillons.
+- **Périmètre** : 8 mesures de 16 pas, 6 voies, 13 modules fixes, 24 styles + Tous + Sans règles, 8 racks (joués un à la fois), jusqu’à 12 câbles de modulation. Les autres câbles (horloge, CV, bus) sont fixes. Pas de VST3/AU, pas d’entrée MIDI matérielle ni de MIDI learn, pas de pistes audio, pas de marché communautaire, automation limitée au filtre et aux fondus, pas de chargement d’échantillons.
 - **Version en ligne** : nécessite Internet (page, WebAssembly, polices Google Fonts) ; le rendu WebAssembly prend environ 1 seconde pour 8 mesures sur un ordinateur récent, dans un Web Worker : l’interface et la lecture restent fluides, et le nouveau son arrive par fondu enchaîné. La sauvegarde automatique est locale au navigateur (pas de synchronisation entre appareils) ; utilisez **EXPORT / IMPORT .JSON** pour transférer une session.
 - **Continuité de lecture** : vérifiée dans Chromium en mesurant la position de lecture pendant des modifications (pas, boutons, câbles, tempo, style, variation, annuler, clavier, changement de rack) : la lecture ne s’arrête jamais et les sources se chevauchent pendant le fondu. Le rendu audio n’a pas été écouté au casque dans cet environnement.
 - **MIDI** : les banques GM varient selon les synthétiseurs ; le CC74 n’est pas reconnu par tous les instruments.

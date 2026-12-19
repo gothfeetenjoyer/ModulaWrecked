@@ -89,7 +89,6 @@
   ];
 
   const PART_INDEX = Object.fromEntries(PARTS.map((p, i) => [p.id, i]));
-  const PART_NAMES = PARTS.map((p) => p.name);
 
   // Câbles : [sortie, entrée]. Chaque entrée a un effet réel dans le moteur.
   const CABLE_FX = {
@@ -252,6 +251,14 @@
     },
   ];
 
+  // Style « Sans règles » : chaque partie pioche son propre caractère
+  // parmi tous les styles (voir chaosStyle).
+  STYLES.push({
+    id: 'norules', label: 'SANS RÈGLES', chaos: true, bpm: [90, 160], swing: 0.0, modes: ['minor', 'dorian', 'phrygian', 'major', 'lydian'],
+    bassWave: 0, leadWave: 1, kick: 'four', clap: 'back2', hat: 'off8', bass: 'roll16', lead: 'arp', pad: 'chord',
+    fx: { drive: 0.3, delay: 0.2, space: 0.2 }, tone: {},
+  });
+
   const BASE_TONE = {
     kickTune: 0.46, kickDecay: 0.42, kickClick: 0.4, kickDrive: 0.3,
     clapBody: 0.25, clapDecay: 0.34, clapTone: 0.55, clapNoise: 0.8,
@@ -344,6 +351,41 @@
 
   function getStyle(id) {
     return STYLES.find((s) => s.id === id) || STYLES[0];
+  }
+
+  const KIND_POOL = {};
+
+  function chaosStyle(seed) {
+    if (!KIND_POOL.kick) {
+      for (const k of ['kick', 'clap', 'hat', 'bass', 'lead', 'pad']) {
+        KIND_POOL[k] = Array.from(new Set(STYLES.filter((s) => !s.chaos).map((s) => s[k])));
+      }
+    }
+    const r = mulberry32(((seed >>> 0) ^ 0x5a17c0de) >>> 0);
+    const kinds = {};
+    for (const k of Object.keys(KIND_POOL)) kinds[k] = pick(KIND_POOL[k], r);
+    kinds.bassWave = Math.floor(r() * 3);
+    kinds.leadWave = Math.floor(r() * 3);
+    const tone = {};
+    for (const key of Object.keys(BASE_TONE)) tone[key] = Math.round((0.12 + r() * 0.76) * 100) / 100;
+    const lo = 78 + Math.floor(r() * 50);
+    return {
+      kinds,
+      tone,
+      fx: { drive: 0.12 + r() * 0.5, delay: 0.08 + r() * 0.42, space: 0.06 + r() * 0.42 },
+      swing: r() < 0.55 ? 0 : Math.round(r() * 30) / 100,
+      bpm: [lo, lo + 10 + Math.floor(r() * 40)],
+    };
+  }
+
+  function applyChaos(base, ch) {
+    return Object.assign({}, base, ch.kinds, { tone: ch.tone, fx: ch.fx, swing: ch.swing, bpm: ch.bpm });
+  }
+
+  // Style effectif d'un rack (le style « Sans règles » garde son tirage).
+  function styleOf(obj) {
+    const base = getStyle(obj.styleId);
+    return base.chaos && obj.chaos && obj.chaos.kinds ? applyChaos(base, obj.chaos) : base;
   }
 
   // -------------------------------------------------------------------------
@@ -838,7 +880,7 @@
   let tracePart = null;
   let hoverCable = -1;
   let selectedStep = null;
-  const MAX_RACKS = 4;
+  const MAX_RACKS = 8;
   const rackSlots = Array(MAX_RACKS).fill(null);
   let activeRack = 0;
   let racksReady = false;
@@ -863,6 +905,19 @@
 
   function ensureStateShape() {
     state.bars = 8;
+    state.exclude = Array.isArray(state.exclude) ? state.exclude.filter((id) => typeof id === 'string' && PART_INDEX[id] !== undefined) : [];
+    if (state.layout && typeof state.layout === 'object' && !Array.isArray(state.layout)) {
+      const clean = {};
+      for (const [k, v] of Object.entries(state.layout)) {
+        if (Array.isArray(v) && v.length === 2 && v.every((n) => Number.isFinite(Number(n)))) {
+          clean[k] = [Math.max(0, Math.round(Number(v[0]))), Math.max(0, Math.round(Number(v[1])))];
+        }
+      }
+      state.layout = clean;
+    } else {
+      state.layout = {};
+    }
+    if (state.chaos && (typeof state.chaos !== 'object' || !state.chaos.kinds)) delete state.chaos;
     state.fx = state.fx || {};
     const fxNum = (v, d, lo, hi) => clamp(Number.isFinite(Number(v)) ? Number(v) : d, lo, hi);
     state.fx.drive = fxNum(state.fx.drive, 0.3, 0, 1);
@@ -911,16 +966,6 @@
     try { rackSlots[activeRack] = JSON.parse(JSON.stringify(state)); } catch (_) { /* ignore */ }
   }
 
-  function renderRackTabs() {
-    if (!els.rackTabs) return;
-    els.rackTabs.innerHTML = Array.from({ length: MAX_RACKS }, (_, i) => {
-      const r = rackSlots[i];
-      const active = i === activeRack;
-      const seed = r && Number.isFinite(Number(r.seed)) ? seedHex(r.seed).slice(0, 5) : 'VIDE';
-      return `<button type="button" class="rack-tab${active ? ' active' : ''}${r ? '' : ' empty'}" role="tab" aria-selected="${active ? 'true' : 'false'}" data-rack="${i}" title="${r ? 'Rack ' + pad2(i + 1) : 'Créer un rack dans l’onglet ' + pad2(i + 1)}"><span>${r ? 'R' : '+ R'}${pad2(i + 1)}</span><span class="tab-seed">${seed}</span></button>`;
-    }).join('');
-  }
-
   function saveSession() {
     if (!racksReady) return;
     storeActiveRack();
@@ -963,6 +1008,7 @@
     tracePart = null;
     hoverCable = -1;
     selectedStep = null;
+    selCable = null;
     return true;
   }
 
@@ -977,10 +1023,12 @@
     tracePart = null;
     hoverCable = -1;
     selectedStep = null;
+    selCable = null;
     if (target && validRack(target)) {
       replaceState(deepCopy(target));
     } else {
-      generateTrack(state.styleId, newSeed(), { keepLocked: false });
+      state.exclude = [];
+      generateTrack(resolvePickStyle(), newSeed(), { keepLocked: false });
     }
     storeActiveRack();
     updateUndoButton();
@@ -988,7 +1036,7 @@
     if (!player.playing) {
       applyPlayhead(-1);
       setPlayingBar(-1);
-      els.barReadout.textContent = '01';
+      setPosReadout(-1);
     }
     restartRender();
     toast(target ? `Rack ${pad2(index + 1)} chargé.` : `Rack ${pad2(index + 1)} créé.`);
@@ -1002,7 +1050,7 @@
     updateUndoButton();
     applyPlayhead(-1);
     setPlayingBar(-1);
-    els.barReadout.textContent = '01';
+    setPosReadout(-1);
     restartRender();
   }
 
@@ -1079,7 +1127,15 @@
 
   function generateTrack(styleId, seed, { keepLocked = true } = {}) {
     const prev = keepLocked && state.parts && Object.keys(state.parts).length ? deepCopy(state) : null;
-    const style = getStyle(styleId);
+    if (!Array.isArray(state.exclude)) state.exclude = [];
+    if (!state.layout || typeof state.layout !== 'object') state.layout = {};
+    let style = getStyle(styleId);
+    if (style.chaos) {
+      state.chaos = chaosStyle(seed);
+      style = applyChaos(style, state.chaos);
+    } else {
+      delete state.chaos;
+    }
     const rng = mulberry32(seed);
     const scaleName = pick(style.modes, rng);
     const scale = SCALES[scaleName].notes;
@@ -1100,6 +1156,7 @@
 
     const kinds = { kick: style.kick, clap: style.clap, hat: style.hat, bass: style.bass, lead: style.lead, pad: style.pad };
     const patterns = buildPatterns(style, rng, scale);
+    for (const id of state.exclude) if (patterns[id]) patterns[id].active = false;
     kinds.padGate = patterns.pad.gate;
     const roots = { kick: keyRoot, clap: keyRoot, hat: keyRoot, bass: keyRoot, lead: keyRoot + 24, pad: keyRoot + 12 };
 
@@ -1148,7 +1205,7 @@
     pushUndo();
     const old = state;
     const tone = currentToneOverrides();
-    const style = getStyle(old.styleId);
+    const style = styleOf(old);
     const seed = newSeed();
     const rng = mulberry32(seed ^ 0x9e3779b9);
     const scale = SCALES[old.scaleName].notes;
@@ -1187,7 +1244,7 @@
 
   function rerollKnobs() {
     pushUndo();
-    const style = getStyle(state.styleId);
+    const style = styleOf(state);
     const rng = mulberry32(newSeed());
     const kinds = { padGate: state.parts.pad.params.gate };
     for (const p of PARTS) {
@@ -1204,7 +1261,7 @@
     const st = state.parts[partId];
     if (!st || st.locked) return;
     pushUndo();
-    const style = getStyle(state.styleId);
+    const style = styleOf(state);
     const rng = mulberry32(newSeed());
     const scale = SCALES[state.scaleName].notes;
     const kinds = { kick: style.kick, clap: style.clap, hat: style.hat, bass: style.bass, lead: style.lead, pad: style.pad, padGate: st.params.gate };
@@ -1278,169 +1335,886 @@
   }
 
   // -------------------------------------------------------------------------
-  // Références DOM et construction de l'interface
+  // Interface : références DOM, préférences, couleurs, noms
   // -------------------------------------------------------------------------
 
   const els = {
-    styleChips: $('#style-chips'), modules: $('#modules'), cables: $('#cables'), cablesTop: $('#cables-top'), rack: $('#rack'),
-    seqInner: $('#seq-inner'), partList: $('#part-list'),
-    playBtn: $('#play'), playIcon: $('#play-icon'), playLabel: $('#play-label'), stopBtn: $('#stop'),
-    bpmInput: $('#bpm-input'), bpmDown: $('#bpm-down'), bpmUp: $('#bpm-up'),
-    barReadout: $('#bar-readout'), deckStyle: $('#deck-style'), deckStyleNum: $('#deck-style-num'),
-    statusDot: $('#status-dot'), statusText: $('#status-text'),
-    randomBtn: $('#random'), variationBtn: $('#variation'), knobsBtn: $('#knobs'), undo: $('#undo'), exportBtn: $('#export'),
-    exportMix: $('#export-mix'), exportStemsBtn: $('#export-stems'), exportMidiBtn: $('#export-midi'),
-    rackSeed: $('#rack-seed'), rackMeta: $('#rack-meta'), boardHint: $('#board-hint'),
-    rackTabs: $('#rack-tabs'), inspectorText: $('#inspector-text'),
-    cableList: $('#cable-list'), cablesCount: $('#cables-count'),
-    mixList: $('#mix-list'), keys: $('#keys'), keysNote: $('#keys-note'),
-    patToggle: $('#pat-toggle'), arrangeGrid: $('#arrange-grid'),
+    app: $('#app'), rack: $('#rack'), sizer: $('#sizer'), world: $('#world'), modules: $('#modules'), cables: $('#cables'),
+    cablePop: $('#cable-pop'), workspace: $('#workspace'),
+    styleChips: $('#style-chips'), partChips: $('#part-chips'),
+    seqInner: $('#seq-inner'), keys: $('#keys'), keysNote: $('#keys-note'), patToggle: $('#pat-toggle'),
+    arrangeGrid: $('#arrange-grid'), mixList: $('#mix-list'), cableList: $('#cable-list'), cablesCount: $('#cables-count'),
+    playBtn: $('#play'), stopBtn: $('#stop'), recBtn: $('#rec'), bpmInput: $('#bpm-input'),
+    posReadout: $('#pos-readout'), posBars: $('#pos-bars'),
+    statusDot: $('#status-dot'), statusText: $('#status-text'), engineTag: $('#engine-tag'),
+    randomBtn: $('#random'), randomLabel: $('#random-label'), variationBtn: $('#variation'), knobsBtn: $('#knobs'),
+    undo: $('#undo'), clearBtn: $('#clear'), keyTag: $('#key-tag'), rackTabs: $('#rack-tabs'), rackAdd: $('#rack-add'),
+    inspectorText: $('#inspector-text'), zoomReadout: $('#zoom-readout'), layoutReset: $('#layout-reset'),
+    dock: $('#dock'), dockGrip: $('#dock-grip'), dockToggle: $('#dock-toggle'),
     projectExport: $('#project-export'), projectImport: $('#project-import'), projectFile: $('#project-file'),
-    metaStyle: $('#meta-style'), metaKey: $('#meta-key'), metaTempo: $('#meta-tempo'), metaSeed: $('#meta-seed'), metaDuration: $('#meta-duration'),
-    toast: $('#toast'),
+    metaStyle: $('#meta-style'), metaKey: $('#meta-key'), metaTempo: $('#meta-tempo'), metaSeed: $('#meta-seed'),
+    metaDuration: $('#meta-duration'), metaCables: $('#meta-cables'),
+    themeBtn: $('#theme-btn'), toast: $('#toast'), toastText: $('#toast-text'), toastAct: $('#toast-act'), tip: $('#tip'),
   };
-  const knobRefs = {};
 
-  function dialSvg() {
-    let ticks = '';
-    for (let i = 0; i <= 8; i++) {
-      const major = i % 2 === 0;
-      const a = ((135 + i * 33.75) * Math.PI) / 180;
-      const r1 = major ? 31 : 30;
-      const r2 = major ? 28 : 29;
-      const x1 = 32 + Math.cos(a) * r1;
-      const y1 = 32 + Math.sin(a) * r1;
-      const x2 = 32 + Math.cos(a) * r2;
-      const y2 = 32 + Math.sin(a) * r2;
-      ticks += `<line class="dial-tick${major ? '' : ' minor'}" x1="${x1.toFixed(2)}" y1="${y1.toFixed(2)}" x2="${x2.toFixed(2)}" y2="${y2.toFixed(2)}"/>`;
-    }
-    return `<svg viewBox="0 0 64 64" aria-hidden="true" focusable="false">
-      <path class="dial-track" d="M 15.74 48.26 A 23 23 0 1 1 48.26 48.26"/>
-      <path class="dial-value" d="M 15.74 48.26 A 23 23 0 1 1 48.26 48.26" pathLength="100" stroke-dasharray="0 100"/>
-      ${ticks}
-      <circle class="dial-cap" cx="32" cy="32" r="15"/>
-      <line class="dial-needle" x1="32" y1="32" x2="32" y2="19"/>
-    </svg>`;
+  const ZOOM_MIN = 0.35;
+  const ZOOM_MAX = 1.75;
+  const DOCK_TABS = ['seq', 'arrange', 'mix', 'cables', 'project', 'help'];
+  const UI_KEY = 'modulawrecked-ui';
+  const ui = { theme: 'light', zoom: 0, dockTab: 'seq', dockOpen: true, dockH: 250, tool: 'select', pickStyle: '' };
+
+  function loadUiPrefs() {
+    try {
+      const raw = JSON.parse(localStorage.getItem(UI_KEY) || '{}');
+      if (!raw || typeof raw !== 'object') return;
+      if (raw.theme === 'dark' || raw.theme === 'light') ui.theme = raw.theme;
+      if (Number(raw.zoom) > 0) ui.zoom = clamp(Number(raw.zoom), ZOOM_MIN, ZOOM_MAX);
+      if (DOCK_TABS.includes(raw.dockTab)) ui.dockTab = raw.dockTab;
+      if (typeof raw.dockOpen === 'boolean') ui.dockOpen = raw.dockOpen;
+      if (Number.isFinite(Number(raw.dockH))) ui.dockH = clamp(Number(raw.dockH), 150, 900);
+      if (raw.pickStyle === 'any' || STYLES.some((s) => s.id === raw.pickStyle)) ui.pickStyle = raw.pickStyle;
+    } catch (_) { /* préférences indisponibles */ }
   }
 
-  function buildModules() {
-    els.modules.innerHTML = '';
-    for (const p of PARTS) {
-      const card = document.createElement('article');
-      card.className = 'module';
-      card.dataset.part = p.id;
-      card.dataset.hint = `${p.num} ${p.name} — ${p.desc} Clic droit : suivre ses câbles.`;
-      const knobsHtml = p.knobs.map((k) => `<div class="knob" role="slider" tabindex="0" data-part="${p.id}" data-key="${k.key}" data-hint="${p.name} · ${k.label} — ${k.hint}" aria-label="${p.name} — ${k.label}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" title="${k.hint} — Glisser verticalement, molette ou flèches.">${dialSvg()}<span class="knob-label">${k.label}</span><span class="knob-val">00</span></div>`).join('');
-      card.innerHTML = `<header class="module-top"><span class="module-num">${p.num}</span><span class="module-type">${p.type}</span></header>
-        <div class="module-name">${p.name}</div>
-        <div class="module-desc">${p.desc}</div>
-        <div class="knobs">${knobsHtml}</div>
-        <footer class="module-foot"><button type="button" class="jack in" data-jack="in" data-part="${p.id}" data-hint="ENTRÉE ${p.name} — reçoit une enveloppe : ${CABLE_FX[p.id].toLowerCase()}. Cliquez pour câbler, clic droit pour suivre." title="${p.name} — entrée : reçoit une enveloppe (${CABLE_FX[p.id].toLowerCase()})" aria-label="Entrée ${p.name} : cliquer pour câbler"><i></i>IN</button><span class="module-led" aria-hidden="true"></span><button type="button" class="jack out" data-jack="out" data-part="${p.id}" data-hint="SORTIE ${p.name} — envoie l’enveloppe du module vers une entrée IN. Cliquez pour câbler, clic droit pour suivre." title="${p.name} — sortie : envoie son enveloppe vers une entrée" aria-label="Sortie ${p.name} : cliquer pour câbler">OUT<i></i></button></footer>`;
-      els.modules.appendChild(card);
-      knobRefs[p.id] = {};
-      for (const kdef of p.knobs) {
-        const el = $('.knob[data-key="' + kdef.key + '"]', card);
-        knobRefs[p.id][kdef.key] = {
-          root: el, needle: $('.dial-needle', el), arc: $('.dial-value', el), out: $('.knob-val', el),
-          partName: p.name, label: kdef.label, hint: kdef.hint,
+  function saveUiPrefs() {
+    try {
+      localStorage.setItem(UI_KEY, JSON.stringify({
+        theme: ui.theme, zoom: ui.zoom, dockTab: ui.dockTab, dockOpen: ui.dockOpen, dockH: ui.dockH, pickStyle: ui.pickStyle,
+      }));
+    } catch (_) { /* stockage indisponible */ }
+  }
+
+  const PART_COLORS = { kick: '#f08cb0', clap: '#f07a5c', hat: '#e9c33a', bass: '#f5973a', lead: '#79cc6d', pad: '#a68cf0' };
+  const PART_TITLE = { kick: 'Kick', clap: 'Clap', hat: 'Hat', bass: 'Bass', lead: 'Lead', pad: 'Pad' };
+  const PART_MODULE = { kick: 'kick', clap: 'clap', hat: 'metal', bass: 'acid', lead: 'lead', pad: 'chord' };
+  const PART_LETTER = { kick: 'K', clap: 'C', hat: 'H', bass: 'B', lead: 'L', pad: 'P' };
+  const PRIMARY_KNOB = { kick: 'tune', clap: 'decay', hat: 'decay', bass: 'cutoff', lead: 'cutoff', pad: 'cutoff' };
+  const CLOCK_COLOR = '#4cc2c6';
+  const BUS_COLOR = '#5b9cf5';
+  const FX_COLOR = '#b58af0';
+  const MOD_COLORS = ['#5b9cf5', '#4cc2c6', '#a68cf0', '#f08cb0', '#79cc6d', '#e9c33a', '#f07a5c', '#3fb6a8', '#e86fd0', '#8fa0ff', '#c4d14a', '#f5973a'];
+  const STYLE_DOTS = ['#ff5b1f', '#2f2f2f', '#9a9a95', '#e0402f', '#f08cb0', '#5b9cf5', '#4cc2c6', '#79cc6d', '#a68cf0', '#e9c33a', '#f5973a', '#3fb6a8'];
+  const STYLE_NAMES = { dnb: 'Drum & bass', idm: 'IDM', ebm: 'EBM', hardtechno: 'Hard techno', norules: 'Sans règles' };
+  const WAVES = ['SAW', 'SQR', 'TRI'];
+  const CABLE_FX_TEXT = { kick: 'hache le volume', clap: 'hache le volume', hat: 'hache le volume', bass: 'ouvre le filtre, baisse le volume', lead: 'ouvre le filtre, baisse le volume', pad: 'pompe (ducking)' };
+
+  function styleName(id) {
+    if (id === 'any') return 'Tous';
+    if (STYLE_NAMES[id]) return STYLE_NAMES[id];
+    const l = getStyle(id).label.toLowerCase();
+    return l.charAt(0).toUpperCase() + l.slice(1);
+  }
+
+  function styleWord(id) {
+    const n = styleName(id);
+    return /^[A-Z]{2,}$/.test(n) ? n : n.toLowerCase();
+  }
+
+  function styleDot(id) {
+    if (id === 'any') return 'conic-gradient(#ff5b1f, #e9c33a, #79cc6d, #5b9cf5, #a68cf0, #ff5b1f)';
+    if (id === 'norules') return 'repeating-linear-gradient(45deg, #171717 0 2px, #ff5b1f 2px 4px)';
+    const i = STYLES.findIndex((s) => s.id === id);
+    return STYLE_DOTS[Math.max(0, i) % STYLE_DOTS.length];
+  }
+
+  function resolvePickStyle() {
+    if (ui.pickStyle === 'any') return STYLES[Math.floor(Math.random() * STYLES.length)].id;
+    if (ui.pickStyle && STYLES.some((s) => s.id === ui.pickStyle)) return ui.pickStyle;
+    return state.styleId || 'techno';
+  }
+
+  function dbText(g) {
+    if (!(g > 0.0005)) return '−∞';
+    const r = Math.round(20 * Math.log10(g) * 10) / 10;
+    return (r > 0 ? '+' : (r < 0 ? '−' : '')) + Math.abs(r).toFixed(1).replace('.', ',');
+  }
+
+  function panText(p) {
+    const v = Math.round(p * 100);
+    return v === 0 ? 'C' : (v < 0 ? 'G' + Math.abs(v) : 'D' + v);
+  }
+
+  function keyLabel(obj = state) {
+    const sc = SCALES[obj.scaleName];
+    return `${NOTE_NAMES[((obj.keyRoot % 12) + 12) % 12]} ${sc ? sc.label : ''}`.trim();
+  }
+
+  function isAudible(id, anySolo) {
+    const st = state.parts[id];
+    return !!st && st.active && (anySolo ? st.solo : !st.muted);
+  }
+
+  function anySoloOn() {
+    return PARTS.some((p) => state.parts[p.id] && state.parts[p.id].solo);
+  }
+
+  // -------------------------------------------------------------------------
+  // Contrôles : boutons rotatifs et faders reliés à l'état
+  // -------------------------------------------------------------------------
+
+  const GATE_RANGE = { bass: [0.25, 4], lead: [0.25, 4], pad: [1, 16] };
+  const logMap = (v, lo, hi) => lo * Math.pow(hi / lo, v);
+  const logInv = (x, lo, hi) => Math.log(x / lo) / Math.log(hi / lo);
+
+  function ctlDef(id) {
+    const [ns, a, b] = id.split(':');
+    if (ns === 'p') {
+      const pdef = PARTS[PART_INDEX[a]];
+      if (!pdef) return null;
+      const name = PART_MODULE[a].toUpperCase();
+      if (b === 'gate') {
+        const [lo, hi] = GATE_RANGE[a];
+        const defGate = a === 'pad' ? 7.6 : (a === 'lead' ? 0.6 : 0.8);
+        return {
+          get: () => clamp(logInv(clamp(Number(state.parts[a].params.gate) || defGate, lo, hi), lo, hi), 0, 1),
+          set: (v) => { state.parts[a].params.gate = Math.round(logMap(clamp(v, 0, 1), lo, hi) * 100) / 100; },
+          text: (v) => `${logMap(v, lo, hi).toFixed(2).replace('.', ',')} pas`,
+          label: 'GATE', name, hint: 'Durée des notes, en pas de double-croche.', def: logInv(defGate, lo, hi),
         };
-        bindKnob(el, p.id, kdef.key);
+      }
+      const k = pdef.knobs.find((x) => x.key === b);
+      if (!k) return null;
+      return {
+        get: () => clamp(Number(state.parts[a].params[b]) || 0, 0, 1),
+        set: (v) => { state.parts[a].params[b] = clamp(v, 0, 1); },
+        text: (v) => String(Math.round(v * 100)),
+        label: k.label, name, hint: k.hint, def: 0.5,
+      };
+    }
+    if (ns === 'm') {
+      if (!PARTS[PART_INDEX[a]]) return null;
+      const name = PART_MODULE[a].toUpperCase();
+      if (b === 'gain') {
+        return {
+          get: () => clamp(Number(state.parts[a].gain ?? 1), 0, 1.5) / 1.5,
+          set: (v) => { state.parts[a].gain = Math.round(clamp(v, 0, 1) * 150) / 100; },
+          text: (v) => `${dbText(v * 1.5)} dB`,
+          label: 'NIVEAU', name, hint: 'Volume de la voie, de 0 à 150 %.', def: 1 / 1.5,
+        };
+      }
+      if (b === 'pan') {
+        return {
+          get: () => (clamp(Number(state.parts[a].pan ?? 0), -1, 1) + 1) / 2,
+          set: (v) => { state.parts[a].pan = Math.round((clamp(v, 0, 1) * 2 - 1) * 100) / 100; },
+          text: (v) => panText(v * 2 - 1),
+          label: 'PAN', name, hint: 'Panoramique gauche / droite.', def: 0.5,
+        };
+      }
+      return null;
+    }
+    if (ns === 'fx') {
+      const info = {
+        drive: ['DRIVE', 'Saturation douce du bus master.', 0.3],
+        delay: ['DELAY', 'Départ vers le delay ping-pong en croche pointée.', 0.2],
+        space: ['SPACE', 'Départ vers la réverbération.', 0.15],
+        master: ['MASTER', 'Volume général du rack.', 1],
+      }[a];
+      if (!info) return null;
+      return {
+        get: () => clamp(Number(state.fx[a]) || 0, 0, 1),
+        set: (v) => { state.fx[a] = Math.round(clamp(v, 0, 1) * 1000) / 1000; },
+        text: (v) => (a === 'master' ? `${dbText(v)} dB` : `${Math.round(v * 100)} %`),
+        label: info[0], name: 'BUS', hint: info[1], def: info[2],
+      };
+    }
+    if (ns === 'g' && a === 'bpm') {
+      return {
+        get: () => clamp((state.bpm - 50) / 140, 0, 1),
+        set: (v) => { state.bpm = clamp(Math.round(50 + clamp(v, 0, 1) * 140), 50, 190); },
+        text: (v) => `${Math.round(50 + v * 140)} BPM`,
+        label: 'BPM', name: 'CLOCK', hint: 'Tempo du rack, de 50 à 190 BPM.', def: 80 / 140,
+      };
+    }
+    if (ns === 'g' && a === 'swing') {
+      return {
+        get: () => clamp((Number(state.swing) || 0) / 0.45, 0, 1),
+        set: (v) => { state.swing = Math.round(clamp(v, 0, 1) * 0.45 * 1000) / 1000; },
+        text: (v) => `${Math.round(v * 45)} %`,
+        label: 'SWING', name: 'CLOCK', hint: 'Retarde les doubles-croches paires.', def: 0,
+      };
+    }
+    return null;
+  }
+
+  const ctlCache = new Map();
+  function ctl(id) {
+    if (!ctlCache.has(id)) ctlCache.set(id, ctlDef(id));
+    return ctlCache.get(id);
+  }
+
+  const KNOB_SVG = (() => {
+    let ticks = '';
+    for (let i = 0; i <= 10; i++) {
+      const a = ((135 + i * 27) * Math.PI) / 180;
+      const r1 = 21.3;
+      const r2 = i % 5 === 0 ? 24.4 : 23.3;
+      ticks += `<line class="kn-tick" x1="${(24 + Math.cos(a) * r1).toFixed(2)}" y1="${(24 + Math.sin(a) * r1).toFixed(2)}" x2="${(24 + Math.cos(a) * r2).toFixed(2)}" y2="${(24 + Math.sin(a) * r2).toFixed(2)}"/>`;
+    }
+    return `<svg viewBox="0 0 48 48" aria-hidden="true" focusable="false">${ticks}<circle class="kn-body" cx="24" cy="24" r="16.6"/><circle class="kn-cap" cx="24" cy="24" r="12.6"/><g class="kn-ptr"><line x1="24" y1="24" x2="24" y2="10.6"/></g></svg>`;
+  })();
+
+  function knobHtml(id, size = 'md', tone = 'dark', label) {
+    const c = ctl(id);
+    if (!c) return '';
+    const lab = label || c.label;
+    return `<div class="kn kn-${size} kn-${tone}" role="slider" tabindex="0" data-ctl="${id}" data-label="${lab}" aria-label="${c.name} ${lab}" aria-valuemin="0" aria-valuemax="100">${KNOB_SVG}<span class="kn-lab">${lab}</span></div>`;
+  }
+
+  function faderHtml(id, meter, stereo = false) {
+    const c = ctl(id);
+    if (!c) return '';
+    const marks = id === 'fx:master'
+      ? [[0, '0'], [-6, '−6'], [-12, '−12'], [-24, '−24']].map(([db, t]) => [Math.pow(10, db / 20), t])
+      : [[3.5, '+3'], [0, '0'], [-6, '−6'], [-12, '−12'], [-24, '−24']].map(([db, t]) => [Math.pow(10, db / 20) / 1.5, t]);
+    const scale = marks.map(([v, t]) => `<span style="bottom:${(v * 100).toFixed(1)}%">${t}</span>`).join('');
+    const tracks = stereo
+      ? '<span class="fd-track"><span class="fd-meter" data-meter="L"></span></span><span class="fd-track"><span class="fd-meter" data-meter="R"></span></span>'
+      : `<span class="fd-track"><span class="fd-meter" data-meter="${meter}"></span></span>`;
+    return `<div class="fader${stereo ? ' stereo' : ''}" data-ctl="${id}" data-label="${c.label}" role="slider" tabindex="0" aria-label="${c.name} ${c.label}" aria-valuemin="0" aria-valuemax="100">${tracks}<span class="fd-thumb"></span><span class="fd-scale">${scale}</span></div>`;
+  }
+
+  function paintCtlEl(el, v, c) {
+    if (el.classList.contains('kn')) {
+      const g = el.querySelector('.kn-ptr');
+      if (g) g.setAttribute('transform', `rotate(${(-135 + v * 270).toFixed(1)} 24 24)`);
+    } else if (el.classList.contains('fader')) {
+      el.style.setProperty('--v', v.toFixed(4));
+    }
+    el.setAttribute('aria-valuenow', String(Math.round(v * 100)));
+    el.setAttribute('aria-valuetext', c.text(v));
+  }
+
+  function updateCtl(id) {
+    const c = ctl(id);
+    if (!c) return;
+    const v = c.get();
+    for (const el of document.querySelectorAll(`[data-ctl="${id}"]`)) paintCtlEl(el, v, c);
+    for (const el of document.querySelectorAll(`[data-ctl-text="${id}"]`)) el.textContent = c.text(v);
+  }
+
+  function updateAllCtls() {
+    const ids = new Set();
+    for (const el of document.querySelectorAll('[data-ctl], [data-ctl-text]')) ids.add(el.dataset.ctl || el.dataset.ctlText);
+    ids.forEach(updateCtl);
+  }
+
+  function afterCtl(id) {
+    if (id === 'g:bpm' || id === 'g:swing') renderTempoBits();
+    else if (id === 'fx:master') renderRackTabs();
+    else if (id === 'fx:drive' || id === 'fx:delay' || id === 'fx:space') renderLcds();
+  }
+
+  function applyCtl(id, v, delay = 90) {
+    const c = ctl(id);
+    if (!c) return;
+    c.set(clamp(v, 0, 1));
+    updateCtl(id);
+    afterCtl(id);
+    scheduleRender({ delay });
+  }
+
+  function ctlLabel(el, c) {
+    return `${c.name} · ${el.dataset.label || c.label}`;
+  }
+
+  // Bulle de valeur au-dessus d'un contrôle
+  function showTip(el, text) {
+    if (!els.tip || !el) return;
+    const r = el.getBoundingClientRect();
+    els.tip.textContent = text;
+    els.tip.style.left = `${Math.round(r.left + r.width / 2)}px`;
+    els.tip.style.top = `${Math.round(r.top - 6)}px`;
+    els.tip.classList.add('show');
+  }
+
+  function hideTip() {
+    if (els.tip) els.tip.classList.remove('show');
+  }
+
+  function setInspector(text) {
+    if (els.inspectorText) els.inspectorText.textContent = text;
+  }
+
+  // -------------------------------------------------------------------------
+  // Modules du rack
+  // -------------------------------------------------------------------------
+
+  const MOD_H = 252;
+  const MODULE_DEFS = [
+    { id: 'clock', title: 'clock', w: 150 },
+    { id: 'seq', title: 'multi seq', w: 440 },
+    { id: 'kick', part: 'kick', title: 'kick', w: 150 },
+    { id: 'clap', part: 'clap', title: 'clap', w: 150 },
+    { id: 'hat', part: 'hat', title: 'metal', w: 150 },
+    { id: 'bass', part: 'bass', title: 'acid', w: 250, dark: true },
+    { id: 'lead', part: 'lead', title: 'lead', w: 200 },
+    { id: 'pad', part: 'pad', title: 'chord', w: 220 },
+    { id: 'mix', title: 'mix 6', w: 400 },
+    { id: 'drive', title: 'drive', w: 110 },
+    { id: 'delay', title: 'tape delay', w: 170 },
+    { id: 'space', title: 'space', w: 170 },
+    { id: 'out', title: 'output', w: 120 },
+  ];
+  const MODULE_BY_ID = Object.fromEntries(MODULE_DEFS.map((d) => [d.id, d]));
+  const DEFAULT_LAYOUT = {
+    clock: [30, 30], seq: [196, 30], kick: [652, 30], clap: [818, 30], hat: [984, 30],
+    bass: [30, 332], lead: [296, 332], pad: [512, 332], mix: [748, 332],
+    drive: [532, 634], delay: [658, 634], space: [844, 634], out: [1030, 634],
+  };
+  const worldSize = { w: 1200, h: 940 };
+  const modRefs = { mods: {}, leds: {}, lcd: {}, seqmini: null, meters: [], stepCells: [] };
+  const lastNote = { bass: '', lead: '', pad: '' };
+
+  function layoutOf(id) {
+    const l = state.layout && state.layout[id];
+    if (Array.isArray(l) && l.length === 2 && Number.isFinite(l[0]) && Number.isFinite(l[1])) return l;
+    return DEFAULT_LAYOUT[id] || [30, 30];
+  }
+
+  function modEffect(id) {
+    if (id === 'bass' || id === 'lead') return 'ouvre le filtre (jusqu’à +2,2 octaves) et baisse le volume au rythme de la source';
+    if (id === 'pad') return 'pompe le volume (ducking) au rythme de la source';
+    return 'hache le volume au rythme de la source';
+  }
+
+  function jackHint(id) {
+    const [m, r, p] = id.split(':');
+    if (PART_INDEX[m] !== undefined) {
+      const n = PART_MODULE[m];
+      if (r === 'env') return `ENV ${n} — enveloppe d’activité de la voie. Glissez vers une entrée MOD pour moduler.`;
+      if (r === 'mod') return `MOD ${n} — reçoit une enveloppe : ${modEffect(m)}.`;
+      if (r === 'trig') return `TRIG ${n} — déclenchements du séquenceur (retirer le câble coupe la voie).`;
+      if (r === 'cv') return `${m === 'pad' ? 'CHD' : 'CV'} ${n} — hauteur des notes depuis le séquenceur.`;
+      if (r === 'out') return `OUT ${n} — audio vers la tranche ${PART_INDEX[m] + 1} du mix (retirer le câble met la voie hors circuit).`;
+    }
+    if (m === 'seq') {
+      if (r === 'g') return `GATE ${PART_MODULE[p]} — déclenche la voie ${PART_MODULE[p]}.`;
+      if (r === 'cv') return `${p === 'pad' ? 'CHD' : 'CV'} ${PART_MODULE[p]} — notes de la voie ${PART_MODULE[p]}.`;
+      if (r === 'clk') return 'CLK — horloge en doubles-croches.';
+      if (r === 'rst') return 'RST — remise à zéro à chaque mesure.';
+    }
+    if (m === 'clock') return r === 'reset' ? 'RST — remise à zéro de l’horloge.' : `Sortie d’horloge ${r === 's16' ? 'double-croche' : (r === 'q' ? 'noire' : 'mesure')}.`;
+    if (m === 'mix') {
+      if (r === 'in') return `Entrée ${PART_INDEX[p] + 1} du mix — audio de ${PART_MODULE[p]}.`;
+      if (r === 'main') return 'MAIN — somme des six voies vers le drive.';
+      if (r === 'send') return 'SEND — départ d’effets vers le tape delay.';
+    }
+    if (m === 'drive') return r === 'ret' ? 'RET — retour de la réverbération.' : (r === 'in' ? 'Entrée du bus master.' : 'Sortie du bus master vers output.');
+    if (m === 'delay') return r === 'in' ? 'Entrée du delay ping-pong.' : 'Sortie du delay vers space.';
+    if (m === 'space') return r === 'in' ? 'Entrée de la réverbération.' : 'Sortie de la réverbération vers le drive.';
+    if (m === 'out') return 'Entrée de la sortie stéréo.';
+    return '';
+  }
+
+  function jackHtml(id, label, dir) {
+    return `<button type="button" class="jk jk-${dir}" data-jack="${id}" data-dir="${dir}" aria-label="${label} — ${dir === 'in' ? 'entrée' : 'sortie'}"><span class="jk-hole"></span><span class="jk-lab">${label}</span></button>`;
+  }
+
+  function bayHtml(ins, outs) {
+    return `<div class="mod-bay"><div class="bay-group ins">${ins.map(([id, l]) => jackHtml(id, l, 'in')).join('')}</div>${outs.length ? `<div class="bay-group outs">${outs.map(([id, l]) => jackHtml(id, l, 'out')).join('')}</div>` : ''}</div>`;
+  }
+
+  function moduleHtml(def) {
+    let body = '';
+    let ins = [];
+    let outs = [];
+    const part = def.part;
+    if (def.id === 'clock') {
+      body = `<div class="lcd" data-lcd="clock">130 BPM</div>
+        <div class="mod-row center">${knobHtml('g:bpm', 'lg', 'orange')}</div>
+        <div class="mod-row split">${knobHtml('g:swing', 'sm')}<button type="button" class="mbtn" data-act="run" title="Lire / pause"><span class="mbtn-led"></span>RUN</button></div>`;
+      ins = [['clock:reset', 'RST']];
+      outs = [['clock:s16', '1/16'], ['clock:q', '1/4'], ['clock:bar', 'BAR']];
+    } else if (def.id === 'seq') {
+      body = `<div class="mod-row split"><div class="lcd lcd-inline" data-lcd="seq">—</div><span class="seg-mini"><button type="button" class="mbtn" data-act="pat" data-pattern="A" title="Afficher le motif A">A</button><button type="button" class="mbtn" data-act="pat" data-pattern="B" title="Afficher le motif B">B</button></span></div>
+        <div class="sq-mini" data-seqmini></div>`;
+      ins = [['seq:clk', 'CLK'], ['seq:rst', 'RST']];
+      outs = PARTS.map((p) => [`seq:g:${p.id}`, `G·${PART_LETTER[p.id]}`]).concat([['seq:cv:bass', 'CV·B'], ['seq:cv:lead', 'CV·L'], ['seq:cv:pad', 'CHD']]);
+    } else if (part === 'kick' || part === 'clap' || part === 'hat') {
+      const pdef = PARTS[PART_INDEX[part]];
+      const prim = PRIMARY_KNOB[part];
+      body = `<div class="mod-row center">${knobHtml(`p:${part}:${prim}`, 'lg', 'orange')}</div>
+        <div class="mod-row">${pdef.knobs.filter((k) => k.key !== prim).map((k) => knobHtml(`p:${part}:${k.key}`, 'md')).join('')}</div>`;
+      ins = [[`${part}:trig`, 'TRIG'], [`${part}:mod`, 'MOD']];
+      outs = [[`${part}:env`, 'ENV'], [`${part}:out`, 'OUT']];
+    } else if (part === 'bass' || part === 'lead') {
+      const head = part === 'bass'
+        ? '<div class="led7"><span data-note="bass">- - -</span><small data-wave="bass">SAW</small></div>'
+        : '<div class="lcd" data-lcd="lead">—</div>';
+      body = `${head}
+        <div class="mod-row">${knobHtml(`p:${part}:cutoff`, 'lg', 'orange')}${knobHtml(`p:${part}:res`, 'md')}${knobHtml(`p:${part}:env`, 'md')}</div>
+        <div class="mod-row split">${knobHtml(`p:${part}:decay`, 'sm')}${knobHtml(`p:${part}:gate`, 'sm')}<span class="seg-mini" title="Forme d’onde">${WAVES.map((w, i) => `<button type="button" class="mbtn" data-act="wave" data-part="${part}" data-wave="${i}">${w}</button>`).join('')}</span></div>`;
+      ins = [[`${part}:trig`, 'TRIG'], [`${part}:cv`, 'CV'], [`${part}:mod`, 'MOD']];
+      outs = [[`${part}:env`, 'ENV'], [`${part}:out`, 'OUT']];
+    } else if (part === 'pad') {
+      body = `<div class="lcd" data-lcd="pad">—</div>
+        <div class="mod-row">${knobHtml('p:pad:cutoff', 'lg', 'orange')}${knobHtml('p:pad:attack', 'md')}${knobHtml('p:pad:release', 'md')}</div>
+        <div class="mod-row split">${knobHtml('p:pad:detune', 'sm')}${knobHtml('p:pad:gate', 'sm')}</div>`;
+      ins = [['pad:trig', 'TRIG'], ['pad:cv', 'CHD'], ['pad:mod', 'MOD']];
+      outs = [['pad:env', 'ENV'], ['pad:out', 'OUT']];
+    } else if (def.id === 'mix') {
+      body = `<div class="mix-strips">${PARTS.map((p, i) => `<div class="mix-ch" data-mixch="${p.id}" style="--c:${PART_COLORS[p.id]}"><span class="mix-ch-head"><i></i>${i + 1} ${PART_LETTER[p.id]}</span><div class="mix-ch-row">${knobHtml(`m:${p.id}:gain`, 'md', 'dark', 'LVL')}<span class="mtr" data-meter="${p.id}"><i></i></span></div>${knobHtml(`m:${p.id}:pan`, 'sm', 'dark', 'PAN')}<span class="mix-ch-btns"><button type="button" class="mbtn" data-act="mute" data-part="${p.id}" title="Couper ${PART_MODULE[p.id]}">M</button><button type="button" class="mbtn solo" data-act="solo" data-part="${p.id}" title="Solo ${PART_MODULE[p.id]}">S</button></span></div>`).join('')}</div>`;
+      ins = PARTS.map((p, i) => [`mix:in:${p.id}`, String(i + 1)]);
+      outs = [['mix:main', 'MAIN'], ['mix:send', 'SEND']];
+    } else if (def.id === 'drive') {
+      body = `<div class="lcd" data-lcd="drive">SOFT CLIP</div><div class="mod-row center">${knobHtml('fx:drive', 'lg', 'orange')}</div>`;
+      ins = [['drive:in', 'IN'], ['drive:ret', 'RET']];
+      outs = [['drive:out', 'OUT']];
+    } else if (def.id === 'delay') {
+      body = `<div class="lcd" data-lcd="delay">1/8. PING-PONG</div><div class="mod-row center">${knobHtml('fx:delay', 'lg', 'orange', 'SEND')}</div>`;
+      ins = [['delay:in', 'IN']];
+      outs = [['delay:out', 'OUT']];
+    } else if (def.id === 'space') {
+      body = `<div class="lcd" data-lcd="space">HALL · SCHROEDER<small>RÉVERBÉRATION STÉRÉO</small></div><div class="mod-row center">${knobHtml('fx:space', 'lg', 'orange', 'SPACE')}</div>`;
+      ins = [['space:in', 'IN']];
+      outs = [['space:out', 'OUT']];
+    } else if (def.id === 'out') {
+      body = `<div class="mod-row center">${knobHtml('fx:master', 'lg', 'orange', 'LEVEL')}</div><div class="out-meters"><span class="mtr" data-meter="L"><i></i></span><span class="mtr" data-meter="R"><i></i></span></div>`;
+      ins = [['out:in', 'IN']];
+    }
+    const [x, y] = layoutOf(def.id);
+    const badges = part ? '<span class="mod-badge b-mute">MUTE</span><span class="mod-badge b-lock">LOCK</span>' : '';
+    return `<article class="mod mod-${def.id}${def.dark ? ' mod-dark' : ''}" data-mod="${def.id}"${part ? ` data-part="${part}"` : ''} style="left:${x}px;top:${y}px;width:${def.w}px;height:${MOD_H}px">
+      <header class="mod-head"><span class="mod-led" data-led="${def.id}"></span><span class="mod-brand">MW</span>${badges}<span class="mod-title">${def.title}</span></header>
+      <div class="mod-body">${body}</div>
+      ${bayHtml(ins, outs)}
+      <footer class="mod-foot">MODULAWRECKED</footer>
+    </article>`;
+  }
+
+  function refreshMeterEls() {
+    modRefs.meters = $$('[data-meter]');
+  }
+
+  function buildRack() {
+    els.modules.innerHTML = MODULE_DEFS.map(moduleHtml).join('');
+    modRefs.mods = {};
+    for (const el of $$('.mod', els.modules)) modRefs.mods[el.dataset.mod] = el;
+    modRefs.leds = {};
+    for (const el of $$('[data-led]', els.modules)) modRefs.leds[el.dataset.led] = el;
+    modRefs.lcd = {};
+    for (const el of $$('[data-lcd]', els.modules)) modRefs.lcd[el.dataset.lcd] = el;
+    modRefs.seqmini = $('[data-seqmini]', els.modules);
+    refreshMeterEls();
+    positionModules();
+  }
+
+  function positionModules() {
+    for (const def of MODULE_DEFS) {
+      const el = modRefs.mods[def.id];
+      if (!el) continue;
+      const [x, y] = layoutOf(def.id);
+      el.style.left = `${x}px`;
+      el.style.top = `${y}px`;
+    }
+    updateWorldSize();
+  }
+
+  function updateWorldSize() {
+    let w = 0;
+    let h = 0;
+    for (const def of MODULE_DEFS) {
+      const [x, y] = layoutOf(def.id);
+      w = Math.max(w, x + def.w);
+      h = Math.max(h, y + MOD_H);
+    }
+    worldSize.w = Math.max(900, w + 90);
+    worldSize.h = Math.max(600, h + 130);
+    els.world.style.width = `${worldSize.w}px`;
+    els.world.style.height = `${worldSize.h}px`;
+    applyZoom();
+  }
+
+  function applyZoom() {
+    const z = ui.zoom || 1;
+    els.world.style.transform = `scale(${z})`;
+    els.sizer.style.width = `${Math.ceil(worldSize.w * z)}px`;
+    els.sizer.style.height = `${Math.ceil(worldSize.h * z)}px`;
+    els.rack.style.setProperty('--z', String(z));
+    if (els.zoomReadout) els.zoomReadout.textContent = `${Math.round(z * 100)} %`;
+  }
+
+  function setZoom(next, ax, ay) {
+    const z0 = ui.zoom || 1;
+    const z = clamp(Math.round(next * 100) / 100, ZOOM_MIN, ZOOM_MAX);
+    if (z === z0) return;
+    const r = els.rack.getBoundingClientRect();
+    const px = Number.isFinite(ax) ? ax : r.width / 2;
+    const py = Number.isFinite(ay) ? ay : r.height / 2;
+    const wx = (els.rack.scrollLeft + px) / z0;
+    const wy = (els.rack.scrollTop + py) / z0;
+    ui.zoom = z;
+    applyZoom();
+    els.rack.scrollLeft = wx * z - px;
+    els.rack.scrollTop = wy * z - py;
+    saveUiPrefs();
+  }
+
+  function fitZoom(widthOnly = false) {
+    const r = els.rack.getBoundingClientRect();
+    if (!r.width || !r.height) return;
+    const zw = (r.width - 16) / worldSize.w;
+    const zh = (r.height - 16) / worldSize.h;
+    const z = clamp(widthOnly ? zw : Math.min(zw, zh), ZOOM_MIN, widthOnly ? 1 : 1.2);
+    ui.zoom = Math.round(z * 100) / 100;
+    applyZoom();
+    els.rack.scrollLeft = 0;
+    els.rack.scrollTop = 0;
+    saveUiPrefs();
+  }
+
+  function renderLcds() {
+    const L = modRefs.lcd;
+    if (L.clock) L.clock.innerHTML = `${state.bpm} BPM<small>SWING ${Math.round((Number(state.swing) || 0) * 100)} % · 4/4</small>`;
+    if (L.seq) L.seq.textContent = `${keyLabel()} · motif ${editPattern} · 16 pas`;
+    const bw = Math.round(Number(state.parts.bass.params.wave) || 0) % 3;
+    const lw = Math.round(Number(state.parts.lead.params.wave) || 0) % 3;
+    const bassWave = modRefs.mods.bass && $('[data-wave="bass"]', modRefs.mods.bass);
+    if (bassWave && bassWave.tagName === 'SMALL') bassWave.textContent = WAVES[bw];
+    if (L.lead) L.lead.innerHTML = `${WAVES[lw]} · ${lastNote.lead || noteName(state.parts.lead.root)}<small>MONO · FILTRE 2 PÔLES</small>`;
+    if (L.pad) {
+      const labels = [];
+      for (const cell of state.parts.pad.steps) {
+        if (cell.on && Array.isArray(cell.chord) && cell.chord.length) {
+          const l = chordLabel(cell.chord, state.parts.pad.root);
+          if (!labels.includes(l)) labels.push(l);
+        }
+      }
+      L.pad.innerHTML = `${labels.slice(0, 4).join(' · ') || 'AUCUN ACCORD'}<small>${lastNote.pad ? 'JOUE ' + lastNote.pad : keyLabel()}</small>`;
+    }
+    if (L.delay) L.delay.innerHTML = `1/8. PING-PONG<small>${Math.round((0.75 * 60000) / state.bpm)} MS · ${Math.round(state.fx.delay * 100)} %</small>`;
+    if (L.drive) L.drive.innerHTML = `SOFT CLIP<small>${Math.round(state.fx.drive * 100)} %</small>`;
+    const note = modRefs.mods.bass && $('[data-note="bass"]', modRefs.mods.bass);
+    if (note) note.textContent = lastNote.bass || noteName(state.parts.bass.root);
+  }
+
+  function renderSeqMini() {
+    const box = modRefs.seqmini;
+    if (!box) return;
+    const anySolo = anySoloOn();
+    box.innerHTML = PARTS.map((p) => {
+      const st = state.parts[p.id];
+      const steps = patternSteps(st);
+      const beats = [0, 1, 2, 3].map((b) => `<span class="sqm-beat">${[0, 1, 2, 3].map((k) => {
+        const i = b * 4 + k;
+        const c = steps[i];
+        return `<button type="button" class="sqm-cell${c.on ? ' on' : ''}${c.on && c.accent ? ' acc' : ''}" data-part="${p.id}" data-step="${i}" aria-label="${PART_MODULE[p.id]} pas ${i + 1}"></button>`;
+      }).join('')}</span>`).join('');
+      return `<div class="sqm-row${isAudible(p.id, anySolo) ? '' : ' off'}" style="--c:${PART_COLORS[p.id]}"><span class="sqm-lab">${PART_LETTER[p.id]}</span>${beats}</div>`;
+    }).join('');
+    refreshStepCells();
+  }
+
+  function updateModules() {
+    const anySolo = anySoloOn();
+    for (const p of PARTS) {
+      const st = state.parts[p.id];
+      const el = modRefs.mods[p.id];
+      if (!st || !el) continue;
+      el.classList.toggle('off', !st.active);
+      el.classList.toggle('muted', st.active && (st.muted || (anySolo && !st.solo)));
+      el.classList.toggle('locked', !!st.locked);
+      if (p.id === 'bass' || p.id === 'lead') {
+        const w = Math.round(Number(st.params.wave) || 0) % 3;
+        for (const b of $$('[data-act="wave"]', el)) b.classList.toggle('on', Number(b.dataset.wave) === w);
+      }
+      const ch = modRefs.mods.mix && $(`[data-mixch="${p.id}"]`, modRefs.mods.mix);
+      if (ch) {
+        ch.classList.toggle('off', !isAudible(p.id, anySolo));
+        const m = $('[data-act="mute"]', ch);
+        const s = $('[data-act="solo"]', ch);
+        if (m) m.classList.toggle('on', !!st.muted);
+        if (s) s.classList.toggle('on', !!st.solo);
+      }
+    }
+    if (modRefs.mods.seq) {
+      for (const b of $$('[data-act="pat"]', modRefs.mods.seq)) b.classList.toggle('on', b.dataset.pattern === editPattern);
+    }
+    renderSeqMini();
+    renderLcds();
+  }
+
+  // -------------------------------------------------------------------------
+  // Câbles : modèle, dessin, branchement
+  // -------------------------------------------------------------------------
+
+  let cableModel = [];
+  let selCable = null;
+  let dragCable = null;
+
+  function tint(hex, amt) {
+    const n = parseInt(hex.slice(1), 16);
+    const mix = (c) => Math.round(c + (255 - c) * amt);
+    const r = mix((n >> 16) & 255);
+    const g = mix((n >> 8) & 255);
+    const b = mix(n & 255);
+    return '#' + ((1 << 24) + (r << 16) + (g << 8) + b).toString(16).slice(1);
+  }
+
+  function cableKey(c) {
+    return `${c.from}>${c.to}`;
+  }
+
+  function computeCables() {
+    const list = [];
+    const anySolo = anySoloOn();
+    const add = (from, to, kind, color, extra = {}) => list.push(Object.assign({ from, to, kind, color }, extra));
+    add('clock:s16', 'seq:clk', 'clock', CLOCK_COLOR);
+    add('clock:bar', 'seq:rst', 'clock', tint(CLOCK_COLOR, 0.35));
+    for (const p of PARTS) {
+      const st = state.parts[p.id];
+      if (!st.active) continue;
+      const dim = !isAudible(p.id, anySolo);
+      if (!st.muted) add(`seq:g:${p.id}`, `${p.id}:trig`, 'gate', PART_COLORS[p.id], { part: p.id, dim });
+      if (p.id === 'bass' || p.id === 'lead' || p.id === 'pad') add(`seq:cv:${p.id}`, `${p.id}:cv`, 'cv', tint(PART_COLORS[p.id], 0.4), { part: p.id, dim });
+      add(`${p.id}:out`, `mix:in:${p.id}`, 'audio', PART_COLORS[p.id], { part: p.id, dim });
+    }
+    add('mix:main', 'drive:in', 'bus', BUS_COLOR);
+    add('mix:send', 'delay:in', 'bus', tint(BUS_COLOR, 0.3));
+    add('delay:out', 'space:in', 'bus', FX_COLOR);
+    add('space:out', 'drive:ret', 'bus', tint(FX_COLOR, 0.3));
+    add('drive:out', 'out:in', 'bus', BUS_COLOR);
+    state.cables.forEach(([a, b], i) => {
+      if (!PARTS[a] || !PARTS[b]) return;
+      add(`${PARTS[a].id}:env`, `${PARTS[b].id}:mod`, 'mod', MOD_COLORS[i % MOD_COLORS.length], { index: i, a, b });
+    });
+    return list;
+  }
+
+  function describeCable(c) {
+    const [fm, fr] = c.from.split(':');
+    const [tm] = c.to.split(':');
+    switch (c.kind) {
+      case 'mod': return [`${PART_MODULE[fm]} ENV → ${PART_MODULE[tm]} MOD`, CABLE_FX_TEXT[tm]];
+      case 'gate': return [`seq G·${PART_LETTER[c.part]} → ${PART_MODULE[c.part]} TRIG`, 'retirer = couper la voie'];
+      case 'audio': return [`${PART_MODULE[c.part]} OUT → mix ${PART_INDEX[c.part] + 1}`, 'retirer = voie hors circuit'];
+      case 'cv': return [`seq ${c.part === 'pad' ? 'CHD' : 'CV'} → ${PART_MODULE[c.part]}`, 'hauteur des notes (fixe)'];
+      case 'clock': return [fr === 'bar' ? 'clock BAR → seq RST' : 'clock 1/16 → seq CLK', 'horloge (fixe)'];
+      default: {
+        const name = (m) => (MODULE_BY_ID[m] ? MODULE_BY_ID[m].title : m);
+        return [`${name(fm)} → ${name(tm)}`, 'bus d’effets (fixe)'];
       }
     }
   }
 
-  function updateKnobUI(partId, key, value) {
-    const ref = knobRefs[partId] && knobRefs[partId][key];
-    if (!ref) return;
-    const v = clamp(Number(value) || 0, 0, 1);
-    const pct = Math.round(v * 100);
-    ref.needle.setAttribute('transform', `rotate(${(-135 + v * 270).toFixed(1)} 32 32)`);
-    ref.arc.setAttribute('stroke-dasharray', `${(v * 100).toFixed(1)} 100`);
-    ref.out.textContent = pad2(pct);
-    ref.root.setAttribute('aria-valuenow', String(pct));
-    ref.root.setAttribute('aria-valuetext', `${ref.label}, ${pct} sur 100`);
+  function cablePath(p1, p2) {
+    const [x1, y1] = p1;
+    const [x2, y2] = p2;
+    const dx = x2 - x1;
+    const dist = Math.hypot(dx, y2 - y1);
+    const sag = clamp(dist * 0.32 + 22, 26, 190);
+    const c1x = x1 + dx * 0.28;
+    const c2x = x2 - dx * 0.28;
+    return `M${x1.toFixed(1)} ${y1.toFixed(1)} C${c1x.toFixed(1)} ${(y1 + sag).toFixed(1)} ${c2x.toFixed(1)} ${(y2 + sag).toFixed(1)} ${x2.toFixed(1)} ${y2.toFixed(1)}`;
   }
 
-  function setKnobValue(partId, key, value) {
-    const v = clamp(value, 0, 1);
-    state.parts[partId].params[key] = v;
-    updateKnobUI(partId, key, v);
+  function cableMid(c) {
+    const [x1, y1] = c.p1;
+    const [x2, y2] = c.p2;
+    const dx = x2 - x1;
+    const dist = Math.hypot(dx, y2 - y1);
+    const sag = clamp(dist * 0.32 + 22, 26, 190);
+    const c1 = [x1 + dx * 0.28, y1 + sag];
+    const c2 = [x2 - dx * 0.28, y2 + sag];
+    return [(x1 + 3 * c1[0] + 3 * c2[0] + x2) / 8, (y1 + 3 * c1[1] + 3 * c2[1] + y2) / 8];
   }
 
-  function updateModules() {
-    for (const p of PARTS) {
-      const st = state.parts[p.id];
-      if (!st) continue;
-      const card = els.modules.querySelector('.module[data-part="' + p.id + '"]');
-      if (card) card.classList.toggle('off', !st.active);
-      for (const k of p.knobs) updateKnobUI(p.id, k.key, st.params[k.key]);
+  function worldRect() {
+    return els.world.getBoundingClientRect();
+  }
+
+  function jackEl(id) {
+    return els.modules.querySelector(`.jk[data-jack="${id}"]`);
+  }
+
+  function jackCenter(id, wr, z) {
+    const el = jackEl(id);
+    const hole = el && el.querySelector('.jk-hole');
+    if (!hole) return null;
+    const r = hole.getBoundingClientRect();
+    return [(r.left + r.width / 2 - wr.left) / z, (r.top + r.height / 2 - wr.top) / z];
+  }
+
+  function clientToWorld(x, y) {
+    const wr = worldRect();
+    const z = ui.zoom || 1;
+    return [(x - wr.left) / z, (y - wr.top) / z];
+  }
+
+  let cableRaf = null;
+  function requestCables() {
+    if (cableRaf != null) return;
+    cableRaf = requestAnimationFrame(() => {
+      cableRaf = null;
+      drawCables();
+    });
+  }
+
+  function drawCables() {
+    const svg = els.cables;
+    if (!svg || !state.parts || !state.parts.kick) return;
+    svg.setAttribute('viewBox', `0 0 ${worldSize.w} ${worldSize.h}`);
+    svg.setAttribute('width', String(worldSize.w));
+    svg.setAttribute('height', String(worldSize.h));
+    const wr = worldRect();
+    const z = ui.zoom || 1;
+    cableModel = computeCables();
+    const trace = tracePart;
+    let out = '';
+    for (const el of $$('.jk.plugged', els.modules)) {
+      el.classList.remove('plugged');
+      el.style.removeProperty('--c');
     }
+    cableModel.forEach((c, i) => {
+      const p1 = jackCenter(c.from, wr, z);
+      const p2 = jackCenter(c.to, wr, z);
+      if (!p1 || !p2) return;
+      c.p1 = p1;
+      c.p2 = p2;
+      const d = cablePath(p1, p2);
+      const key = cableKey(c);
+      const touches = trace && (c.from.split(':')[0] === trace || c.to.split(':')[0] === trace || (c.part && c.part === trace));
+      const cls = ['cab', `cab-${c.kind}`];
+      if (c.dim) cls.push('dim');
+      if (selCable === key) cls.push('sel');
+      if (hoverCable === key) cls.push('hot');
+      if (trace) cls.push(touches ? 'hot' : 'fade');
+      out += `<g class="${cls.join(' ')}" data-cable="${i}" style="--c:${c.color}"><path class="cab-shade" d="${d}"/><path class="cab-line" d="${d}"/><path class="cab-flow" d="${d}"/><path class="cab-hit" d="${d}" pathLength="100"/><circle class="cab-plug" cx="${p1[0].toFixed(1)}" cy="${p1[1].toFixed(1)}" r="5.4"/><circle class="cab-plug-core" cx="${p1[0].toFixed(1)}" cy="${p1[1].toFixed(1)}" r="2"/><circle class="cab-plug" cx="${p2[0].toFixed(1)}" cy="${p2[1].toFixed(1)}" r="5.4"/><circle class="cab-plug-core" cx="${p2[0].toFixed(1)}" cy="${p2[1].toFixed(1)}" r="2"/></g>`;
+      for (const id of [c.from, c.to]) {
+        const j = jackEl(id);
+        if (j) {
+          j.classList.add('plugged');
+          j.style.setProperty('--c', c.color);
+        }
+      }
+    });
+    if (dragCable && dragCable.moved) {
+      const p1 = jackCenter(dragCable.jack, wr, z);
+      if (p1) {
+        const p2 = dragCable.cur;
+        const pair = dragCable.dir === 'out' ? [p1, p2] : [p2, p1];
+        const d = cablePath(pair[0], pair[1]);
+        out += `<g class="cab cab-temp hot" style="--c:var(--accent)"><path class="cab-shade" d="${d}"/><path class="cab-line" d="${d}"/><circle class="cab-plug" cx="${p2[0].toFixed(1)}" cy="${p2[1].toFixed(1)}" r="5.4"/></g>`;
+      }
+    }
+    svg.innerHTML = out;
+    renderCablePop();
   }
 
-  // -------------------------------------------------------------------------
-  // Câblages : cliquer OUT puis IN (ou IN puis OUT) pour créer / retirer
-  // -------------------------------------------------------------------------
-
-  function renderCableList() {
-    if (!els.cableList) return;
-    const count = state.cables.length;
-    if (els.cablesCount) els.cablesCount.textContent = `${count} CÂBLE${count > 1 ? 'S' : ''}`;
-    if (!count) {
-      els.cableList.innerHTML = '<div class="cable-empty">Aucun câble.<br>Le rack joue droit : cliquez OUT puis IN.</div>';
+  function renderCablePop() {
+    const pop = els.cablePop;
+    if (!pop) return;
+    const c = selCable ? cableModel.find((x) => cableKey(x) === selCable) : null;
+    if (!c || !c.p1) {
+      pop.hidden = true;
       return;
     }
-    els.cableList.innerHTML = state.cables.map(([a, b], i) => {
-      const from = PARTS[a];
-      const to = PARTS[b];
-      if (!from || !to) return '';
-      return `<div class="cable-row" data-cable="${i}" data-from="${from.id}" data-hint="CÂBLE ${from.name} → ${to.name} : ${CABLE_FX[to.id].toLowerCase()}."><span class="cable-num">${pad2(i + 1)}</span><span class="cable-path">${from.name}<span class="arrow">→</span>${to.name}</span><span class="cable-fx">${CABLE_FX[to.id]}</span><button type="button" class="tag-btn cable-del" data-cable="${i}" title="Retirer le câble ${from.name} → ${to.name}" aria-label="Retirer le câble ${from.name} vers ${to.name}">×</button></div>`;
-    }).join('');
+    const [mx, my] = cableMid(c);
+    const [title, effect] = describeCable(c);
+    const removable = c.kind === 'mod' || c.kind === 'audio' || c.kind === 'gate';
+    pop.style.setProperty('--c', c.color);
+    pop.style.left = `${mx.toFixed(1)}px`;
+    pop.style.top = `${my.toFixed(1)}px`;
+    pop.innerHTML = `<i></i><span>${title}</span><small>${effect}</small>${removable ? '<button type="button" data-cab-del title="Retirer ce câble (Suppr)" aria-label="Retirer ce câble"><svg class="ic"><use href="#i-x"/></svg></button>' : ''}`;
+    pop.hidden = false;
+  }
+
+  function selectCable(key) {
+    selCable = key;
+    const c = key ? cableModel.find((x) => cableKey(x) === key) : null;
+    if (c) {
+      const [title, effect] = describeCable(c);
+      setInspector(`CÂBLE ${title} — ${effect}.`);
+    }
+    requestCables();
+    renderCableList();
+  }
+
+  function removeSelectedCable() {
+    const c = selCable ? cableModel.find((x) => cableKey(x) === selCable) : null;
+    if (!c) return;
+    selCable = null;
+    if (c.kind === 'mod') {
+      removeCableAt(c.index);
+    } else if (c.kind === 'audio') {
+      pushUndo();
+      state.parts[c.part].active = false;
+      if (!state.exclude.includes(c.part)) state.exclude.push(c.part);
+      syncUi();
+      scheduleRender({ delay: 30 });
+      toast(`${PART_MODULE[c.part]} hors circuit. Rebranchez OUT → mix ${PART_INDEX[c.part] + 1} pour la réactiver.`, 3200);
+    } else if (c.kind === 'gate') {
+      pushUndo();
+      state.parts[c.part].muted = true;
+      state.parts[c.part].solo = false;
+      syncUi();
+      scheduleRender({ delay: 30 });
+      toast(`${PART_MODULE[c.part]} coupé : plus de gate. Rebranchez G·${PART_LETTER[c.part]} → TRIG pour l’entendre.`, 3200);
+    } else {
+      toast('Câble fixe : horloge, CV et bus d’effets sont gérés par le moteur.', 2600);
+      requestCables();
+    }
+  }
+
+  function jackDir(id) {
+    const el = jackEl(id);
+    return el ? el.dataset.dir : '';
+  }
+
+  function jackCandidates(id) {
+    const [m, r, p] = id.split(':');
+    const out = [];
+    if (PART_INDEX[m] !== undefined) {
+      if (r === 'env') PARTS.forEach((q) => { if (q.id !== m) out.push(`${q.id}:mod`); });
+      else if (r === 'mod') PARTS.forEach((q) => { if (q.id !== m) out.push(`${q.id}:env`); });
+      else if (r === 'out') out.push(`mix:in:${m}`);
+      else if (r === 'trig') out.push(`seq:g:${m}`);
+    } else if (m === 'mix' && r === 'in') {
+      out.push(`${p}:out`);
+    } else if (m === 'seq' && r === 'g') {
+      out.push(`${p}:trig`);
+    }
+    return out;
   }
 
   function updatePatchUi() {
-    for (const btn of $$('.jack', els.modules)) {
-      const dir = btn.dataset.jack;
-      const id = btn.dataset.part;
-      const selected = !!patchSel && patchSel.dir === dir && patchSel.part === id;
-      const candidate = !!patchSel && patchSel.dir !== dir && patchSel.part !== id;
-      btn.classList.toggle('sel', selected);
-      btn.classList.toggle('candidate', candidate);
-      btn.setAttribute('aria-pressed', selected ? 'true' : 'false');
+    const cands = new Set(patchSel ? jackCandidates(patchSel) : []);
+    for (const j of $$('.jk', els.modules)) {
+      j.classList.toggle('sel', j.dataset.jack === patchSel);
+      j.classList.toggle('cand', cands.has(j.dataset.jack));
     }
-    const board = els.rack ? els.rack.closest('.rack-board') : null;
-    if (board) board.classList.toggle('is-patching', !!patchSel);
-    if (els.boardHint) {
-      els.boardHint.textContent = patchSel
-        ? `CÂBLAGE : ${PART_NAMES[PART_INDEX[patchSel.part]]} — CHOISIR ${patchSel.dir === 'out' ? 'UNE ENTRÉE IN' : 'UNE SORTIE OUT'}`
-        : 'CLIQUER OUT PUIS IN POUR CÂBLER';
-    }
+    els.workspace.classList.toggle('patching', !!patchSel || !!(dragCable && dragCable.moved));
   }
 
-  function addOrRemoveCable(fromId, toId) {
-    const a = PART_INDEX[fromId];
-    const b = PART_INDEX[toId];
+  function addModCable(fromPart, toPart, { toggle = true } = {}) {
+    const a = PART_INDEX[fromPart];
+    const b = PART_INDEX[toPart];
     if (!Number.isInteger(a) || !Number.isInteger(b) || a === b) {
-      toast('Impossible de câbler un module à lui-même.', 2200);
+      toast('Un module ne peut pas se moduler lui-même.', 2200);
       return false;
     }
     const existing = state.cables.findIndex(([x, y]) => x === a && y === b);
-    if (existing < 0 && state.cables.length >= 12) {
-      toast('Limite de 12 câbles atteinte.', 2200);
+    if (existing >= 0) {
+      if (!toggle) return false;
+      removeCableAt(existing);
+      return true;
+    }
+    if (state.cables.length >= 12) {
+      toast('Limite de 12 câbles de modulation atteinte.', 2200);
       return false;
     }
     pushUndo();
-    if (existing >= 0) {
-      state.cables.splice(existing, 1);
-      toast(`Câble ${PART_NAMES[a]} → ${PART_NAMES[b]} retiré.`);
-    } else {
-      state.cables.push([a, b]);
-      state.cables.sort((x, y) => x[1] - y[1] || x[0] - y[0]);
-      toast(`Câble ${PART_NAMES[a]} → ${PART_NAMES[b]} ajouté.`);
-    }
+    state.cables.push([a, b]);
+    state.cables.sort((x, y) => x[1] - y[1] || x[0] - y[0]);
     patchSel = null;
     syncUi();
-    scheduleRender({ restart: false, delay: 40 });
+    scheduleRender({ delay: 30 });
+    toast(`Câble ${PART_MODULE[fromPart]} ENV → ${PART_MODULE[toPart]} MOD : ${CABLE_FX_TEXT[toPart]}.`);
     return true;
+  }
+
+  function addOrRemoveCable(fromId, toId) {
+    return addModCable(fromId, toId, { toggle: true });
   }
 
   function removeCableAt(index) {
@@ -1449,435 +2223,399 @@
     const [a, b] = state.cables[index];
     state.cables.splice(index, 1);
     patchSel = null;
+    selCable = null;
     syncUi();
-    scheduleRender({ restart: false, delay: 40 });
-    toast(`Câble ${PART_NAMES[a]} → ${PART_NAMES[b]} retiré.`);
+    scheduleRender({ delay: 30 });
+    toast(`Câble ${PART_MODULE[PARTS[a].id]} → ${PART_MODULE[PARTS[b].id]} retiré.`);
   }
 
-  function handleJackClick(btn) {
-    const dir = btn.dataset.jack;
-    const id = btn.dataset.part;
-    if (!dir || !id || !state.parts[id]) return;
+  function connectJacks(a, b) {
+    patchSel = null;
+    if (!a || !b || a === b) {
+      updatePatchUi();
+      return;
+    }
+    let from = a;
+    let to = b;
+    if (jackDir(a) === 'in' && jackDir(b) === 'out') {
+      from = b;
+      to = a;
+    }
+    if (jackDir(from) !== 'out' || jackDir(to) !== 'in') {
+      updatePatchUi();
+      toast('Reliez une sortie (case sombre) à une entrée.', 2400);
+      return;
+    }
+    const [fm, fr, fp] = from.split(':');
+    const [tm, tr, tp] = to.split(':');
+    if (fr === 'env' && tr === 'mod' && PART_INDEX[fm] !== undefined && PART_INDEX[tm] !== undefined) {
+      addModCable(fm, tm);
+      updatePatchUi();
+      return;
+    }
+    if (fr === 'out' && tm === 'mix' && tr === 'in' && PART_INDEX[fm] !== undefined) {
+      if (fm !== tp) {
+        toast(`Chaque voix a sa tranche : branchez ${PART_MODULE[fm]} OUT sur l’entrée ${PART_INDEX[fm] + 1} du mix.`, 3000);
+      } else if (state.parts[fm].active) {
+        toast('Ce câble est déjà branché.', 2000);
+      } else {
+        pushUndo();
+        activatePart(fm);
+        syncUi();
+        scheduleRender({ delay: 30 });
+        toast(`${PART_MODULE[fm]} de retour dans le circuit.`);
+      }
+      updatePatchUi();
+      return;
+    }
+    if (fm === 'seq' && fr === 'g' && tr === 'trig' && PART_INDEX[tm] !== undefined) {
+      if (fp !== tm) {
+        toast(`La piste G·${PART_LETTER[fp]} pilote ${PART_MODULE[fp]} : branchez-la sur TRIG de ${PART_MODULE[fp]}.`, 3000);
+      } else if (state.parts[tm].active && !state.parts[tm].muted) {
+        toast('Ce câble est déjà branché.', 2000);
+      } else {
+        pushUndo();
+        if (!state.parts[tm].active) activatePart(tm);
+        state.parts[tm].muted = false;
+        syncUi();
+        scheduleRender({ delay: 30 });
+        toast(`${PART_MODULE[tm]} reçoit de nouveau ses gates.`);
+      }
+      updatePatchUi();
+      return;
+    }
+    const exists = computeCables().some((c) => c.from === from && c.to === to);
+    updatePatchUi();
+    toast(exists ? 'Ce câble est déjà branché.' : 'Ce lien n’existe pas dans le moteur : seuls ENV → MOD, OUT → mix et G → TRIG se rebranchent.', 3400);
+  }
+
+  function handleJackClick(id) {
     if (!patchSel) {
-      patchSel = { dir, part: id };
+      patchSel = id;
+      selCable = null;
+      const cands = jackCandidates(id);
+      setInspector(cands.length ? `${jackHint(id)} Choisissez maintenant la prise à relier.` : `${jackHint(id)} (câble fixe)`);
       updatePatchUi();
+      requestCables();
       return;
     }
-    if (patchSel.dir === dir) {
-      patchSel = patchSel.part === id ? null : { dir, part: id };
-      updatePatchUi();
-      return;
-    }
-    const fromId = patchSel.dir === 'out' ? patchSel.part : id;
-    const toId = patchSel.dir === 'in' ? patchSel.part : id;
-    if (fromId === toId) {
+    if (patchSel === id) {
       patchSel = null;
       updatePatchUi();
-      toast('Impossible de câbler un module à lui-même.', 2200);
       return;
     }
-    addOrRemoveCable(fromId, toId);
+    connectJacks(patchSel, id);
   }
 
-  // -------------------------------------------------------------------------
-  // Arrangeur : clips A / B / vide par mesure + automation de filtre
-  // -------------------------------------------------------------------------
-
-  function renderArrange() {
-    if (!els.arrangeGrid) return;
-    const bars = state.bars;
-    let html = `<div class="arr-row arr-head"><div class="arr-label"><span class="arr-label-main">MESURE</span><small>${bars} MESURES · 4 TEMPS</small></div><div class="arr-cells">${Array.from({ length: bars }, (_, i) => `<span class="arr-bar" data-bar="${i}">${pad2(i + 1)}</span>`).join('')}</div></div>`;
-    for (const p of PARTS) {
-      const st = state.parts[p.id];
-      const row = state.arrange[p.id] || Array(bars).fill(1);
-      const cells = Array.from({ length: bars }, (_, i) => {
-        const val = st.active ? clamp(Math.round(Number(row[i] ?? 1)), 0, 2) : 0;
-        const cls = val === 0 ? 'clip off' : (val === 2 ? 'clip b' : 'clip a');
-        const label = val === 0 ? '·' : (val === 2 ? 'B' : 'A');
-        const desc = val === 0 ? 'vide' : (val === 2 ? 'motif B' : 'motif A');
-        return `<button type="button" class="${cls}" data-part="${p.id}" data-bar="${i}" title="${p.name} · mesure ${pad2(i + 1)} : ${desc} — cliquer pour changer" aria-label="${p.name}, mesure ${i + 1} : ${desc}">${label}</button>`;
-      }).join('');
-      html += `<div class="arr-row${st.active ? '' : ' is-off'}" data-part="${p.id}"><div class="arr-label"><span class="arr-num">${p.num}</span><span class="arr-name">${p.name}</span></div><div class="arr-cells">${cells}</div></div>`;
+  function renderCableList() {
+    if (!els.cableList) return;
+    const count = state.cables.length;
+    if (els.cablesCount) els.cablesCount.textContent = String(count);
+    const fixed = computeCables().filter((c) => c.kind !== 'mod').length;
+    const summary = `<p class="cable-summary">${fixed} câbles de signal en plus : horloge, gates, CV, audio et bus d’effets.</p>`;
+    if (!count) {
+      els.cableList.innerHTML = `<div class="cable-empty">Aucun câble de modulation. Glissez une sortie <b>ENV</b> vers une entrée <b>MOD</b> dans le rack.</div>${summary}`;
+      return;
     }
-    const fades = Array.from({ length: bars }, (_, i) => (state.fades && state.fades[i] ? 1 : 0));
-    html += `<div class="arr-row arr-fade"><div class="arr-label"><span class="arr-label-main">FONDU</span><small>LIAISON PAR MESURE</small></div><div class="arr-cells fade-cells">${fades.map((v, i) => `<button type="button" class="fade-btn${v ? ' on' : ''}" data-fade="${i}" aria-pressed="${v ? 'true' : 'false'}" title="Fondu à l’entrée de la mesure ${pad2(i + 1)} — cliquer pour activer ou couper" aria-label="Fondu mesure ${i + 1}">${v ? '≈' : '·'}</button>`).join('')}</div></div>`;
-    const auto = Array.from({ length: bars }, (_, i) => Math.round(clamp(Number(state.automation[i] ?? 0.5), 0, 1) * 100));
-    html += `<div class="arr-row arr-auto"><div class="arr-label"><span class="arr-label-main">FILTRE</span><small>OUVERTURE PAR MESURE</small></div><div class="arr-cells auto-cells">${auto.map((v, i) => `<div class="auto-cell"><input type="range" data-auto="${i}" min="0" max="100" step="1" value="${v}" aria-label="Ouverture du filtre, mesure ${i + 1}" title="Ouverture du filtre — mesure ${pad2(i + 1)} : ${v}%"><output data-auto-out="${i}">${pad2(v)}</output></div>`).join('')}</div></div>`;
-    els.arrangeGrid.innerHTML = html;
-    lastBar = -2;
-    setPlayingBar(wantPlay && isReady && player.playing ? barAtTime(playbackPosition()) : -1);
-  }
-
-  function bindKnob(el, partId, key) {
-    let drag = null;
-    el.addEventListener('pointerdown', (e) => {
-      if (e.pointerType === 'mouse' && e.button !== 0) return;
-      try { el.setPointerCapture(e.pointerId); } catch (_) { /* ignore */ }
-      drag = { id: e.pointerId, y: e.clientY, val: state.parts[partId].params[key], pushed: false };
-      e.preventDefault();
-      el.focus({ preventScroll: true });
-    });
-    el.addEventListener('pointermove', (e) => {
-      if (!drag || e.pointerId !== drag.id) return;
-      const dy = drag.y - e.clientY;
-      if (Math.abs(dy) < 2) return;
-      if (!drag.pushed) { pushUndo(); drag.pushed = true; }
-      const next = clamp(drag.val + dy * (e.shiftKey ? 0.002 : 0.005), 0, 1);
-      setKnobValue(partId, key, next);
-      scheduleRender({ restart: false, delay: 70 });
-    });
-    const end = (e) => {
-      if (!drag || (e && e.pointerId !== undefined && e.pointerId !== drag.id)) return;
-      const moved = drag.pushed;
-      drag = null;
-      if (moved) scheduleRender({ restart: false, delay: 0 });
-    };
-    el.addEventListener('pointerup', end);
-    el.addEventListener('pointercancel', end);
-    el.addEventListener('lostpointercapture', () => { if (drag) end(); });
-    el.addEventListener('wheel', (e) => {
-      if (!e.deltaY) return;
-      e.preventDefault();
-      const cur = state.parts[partId].params[key];
-      const dir = e.deltaY < 0 ? 1 : -1;
-      pushUndo();
-      setKnobValue(partId, key, clamp(cur + dir * (e.shiftKey ? 0.01 : 0.025), 0, 1));
-      scheduleRender({ restart: false, delay: 140 });
-    }, { passive: false });
-    el.addEventListener('keydown', (e) => {
-      const keys = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Home', 'End'];
-      if (!keys.includes(e.key)) return;
-      e.preventDefault();
-      e.stopPropagation();
-      const cur = state.parts[partId].params[key];
-      let v = cur;
-      if (e.key === 'ArrowUp' || e.key === 'ArrowRight') v = cur + (e.shiftKey ? 0.1 : 0.025);
-      else if (e.key === 'ArrowDown' || e.key === 'ArrowLeft') v = cur - (e.shiftKey ? 0.1 : 0.025);
-      else if (e.key === 'Home') v = 0;
-      else if (e.key === 'End') v = 1;
-      pushUndo();
-      setKnobValue(partId, key, clamp(v, 0, 1));
-      scheduleRender({ restart: false, delay: 100 });
-    });
-  }
-
-  function buildStyleChips() {
-    els.styleChips.innerHTML = STYLES.map((s, i) => `<button type="button" class="style-chip" data-style="${s.id}" title="Générer un nouveau rack ${s.label}"><span class="chip-num">${pad2(i + 1)}</span>${s.label}</button>`).join('');
-    els.styleChips.addEventListener('click', (e) => {
-      const btn = e.target.closest('.style-chip');
-      if (!btn) return;
-      randomizeStyle(btn.dataset.style);
-    });
-  }
-
-  function updateStyleChips() {
-    $$('.style-chip', els.styleChips).forEach((btn) => {
-      const active = btn.dataset.style === state.styleId;
-      btn.classList.toggle('active', active);
-      btn.setAttribute('aria-pressed', active ? 'true' : 'false');
-    });
-  }
-
-  function renderPartsPanel() {
-    els.partList.innerHTML = PARTS.map((p) => {
-      const st = state.parts[p.id];
-      return `<div class="part-row${st.active ? '' : ' is-off'}" data-part="${p.id}">
-        <span class="part-num">${p.num}</span>
-        <button type="button" class="part-name" data-act="toggle" data-part="${p.id}" aria-pressed="${st.active}" title="${st.active ? 'Retirer' : 'Activer'} la partie ${p.name}">${p.name}</button>
-        <span class="part-tags">
-          <button type="button" class="tag-btn m${st.muted ? ' on' : ''}" data-act="mute" data-part="${p.id}" aria-pressed="${st.muted}" title="${st.muted ? 'Réactiver' : 'Couper'} ${p.name}">M</button>
-          <button type="button" class="tag-btn s${st.solo ? ' on' : ''}" data-act="solo" data-part="${p.id}" aria-pressed="${st.solo}" title="Solo ${p.name}">S</button>
-          <button type="button" class="tag-btn reroll" data-act="reroll" data-part="${p.id}" title="Relancer seulement ${p.name}" aria-label="Relancer ${p.name}">↻</button>
-          <button type="button" class="tag-btn lock${st.locked ? ' on' : ''}" data-act="lock" data-part="${p.id}" aria-pressed="${st.locked ? 'true' : 'false'}" title="${st.locked ? 'Déverrouiller' : 'Verrouiller'} ${p.name} (protégé contre Aléatoire, Variation et Relance)" aria-label="${st.locked ? 'Déverrouiller' : 'Verrouiller'} ${p.name}">L</button>
-        </span>
-      </div>`;
-    }).join('');
-  }
-
-  function renderMixerPanel() {
-    if (!els.mixList) return;
-    const anySolo = PARTS.some((p) => state.parts[p.id].solo);
-    els.mixList.innerHTML = PARTS.map((p) => {
-      const st = state.parts[p.id];
-      const gainPct = Math.round(clamp(Number(st.gain ?? 1), 0, 1.5) * 100);
-      const panVal = Math.round(clamp(Number(st.pan ?? 0), -1, 1) * 100);
-      const panTxt = panVal === 0 ? 'C' : (panVal < 0 ? 'L' + Math.abs(panVal) : 'R' + panVal);
-      const audible = st.active && (anySolo ? st.solo : !st.muted);
-      return `<div class="mix-row${audible ? '' : ' is-off'}" data-part="${p.id}">
-        <div class="mix-id"><span class="mix-num">${p.num}</span><span class="mix-name">${p.name}</span></div>
-        <div class="mix-sliders">
-          <label class="mix-ctl"><span>VOL</span><input type="range" data-mix="gain" data-part="${p.id}" min="0" max="150" step="1" value="${gainPct}" style="--fill:${((gainPct / 1.5) || 0).toFixed(1)}%" aria-label="Volume ${p.name}"><output data-mix-out="gain">${gainPct}</output></label>
-          <label class="mix-ctl"><span>PAN</span><input type="range" data-mix="pan" data-part="${p.id}" min="-100" max="100" step="1" value="${panVal}" style="--fill:${(((panVal + 100) / 2) || 0).toFixed(1)}%" aria-label="Panoramique ${p.name}"><output data-mix-out="pan">${panTxt}</output></label>
-        </div>
-      </div>`;
-    }).join('');
-  }
-
-  function renderFxSliders() {
-    for (const key of ['drive', 'delay', 'space', 'master']) {
-      const input = $('#fx-' + key);
-      const out = $('#fx-' + key + '-out');
-      const pct = Math.round(clamp(state.fx[key], 0, 1) * 100);
-      if (input) {
-        input.value = String(pct);
-        input.style.setProperty('--fill', pct + '%');
-        if (out) out.textContent = pad2(pct);
-      }
-    }
-  }
-
-  function renderMeta() {
-    const style = getStyle(state.styleId);
-    const idx = STYLES.indexOf(style);
-    els.deckStyle.textContent = style.label;
-    els.deckStyleNum.textContent = `${pad2(idx + 1)}/${pad2(STYLES.length)}`;
-    els.rackSeed.textContent = seedHex(state.seed);
-    els.metaStyle.textContent = style.label;
-    els.metaKey.textContent = `${NOTE_NAMES[((state.keyRoot % 12) + 12) % 12]} ${SCALES[state.scaleName].label}`;
-    els.metaTempo.textContent = `${state.bpm} BPM`;
-    els.metaSeed.textContent = seedHex(state.seed);
-    els.metaDuration.textContent = fmtSec(estimateDuration()) + ' S';
-    els.rackMeta.textContent = `${PARTS.length} MODULES · ${state.cables.length} CÂBLE${state.cables.length > 1 ? 'S' : ''} · 16 PAS`;
-    if (document.activeElement !== els.bpmInput) els.bpmInput.value = String(state.bpm);
-  }
-
-  function roundedCablePath(points, radius) {
-    const pts = [];
-    for (const pt of points) {
-      const last = pts[pts.length - 1];
-      if (!last || Math.abs(pt[0] - last[0]) > 0.6 || Math.abs(pt[1] - last[1]) > 0.6) pts.push(pt);
-    }
-    if (pts.length < 2) return '';
-    let d = `M ${pts[0][0].toFixed(1)} ${pts[0][1].toFixed(1)}`;
-    for (let k = 1; k < pts.length - 1; k++) {
-      const prev = pts[k - 1];
-      const cur = pts[k];
-      const next = pts[k + 1];
-      const v1x = prev[0] - cur[0];
-      const v1y = prev[1] - cur[1];
-      const v2x = next[0] - cur[0];
-      const v2y = next[1] - cur[1];
-      const l1 = Math.hypot(v1x, v1y);
-      const l2 = Math.hypot(v2x, v2y);
-      const rr = Math.min(radius, l1 / 2, l2 / 2);
-      if (rr < 0.6) {
-        d += ` L ${cur[0].toFixed(1)} ${cur[1].toFixed(1)}`;
-        continue;
-      }
-      const ax = cur[0] + (v1x / l1) * rr;
-      const ay = cur[1] + (v1y / l1) * rr;
-      const bx = cur[0] + (v2x / l2) * rr;
-      const by = cur[1] + (v2y / l2) * rr;
-      d += ` L ${ax.toFixed(1)} ${ay.toFixed(1)} Q ${cur[0].toFixed(1)} ${cur[1].toFixed(1)} ${bx.toFixed(1)} ${by.toFixed(1)}`;
-    }
-    const end = pts[pts.length - 1];
-    d += ` L ${end[0].toFixed(1)} ${end[1].toFixed(1)}`;
-    return d;
-  }
-
-  function drawCables() {
-    if (!els.cables || !state.cables) return;
-    const stage = els.rack;
-    const w = stage.clientWidth;
-    const h = stage.clientHeight;
-    if (!w || !h) return;
-    for (const svgEl of [els.cables, els.cablesTop]) {
-      if (!svgEl) continue;
-      svgEl.setAttribute('viewBox', `0 0 ${w} ${h}`);
-      svgEl.setAttribute('width', String(w));
-      svgEl.setAttribute('height', String(h));
-    }
-    const r = stage.getBoundingClientRect();
-    const cards = PARTS.map((p) => els.modules.querySelector('.module[data-part="' + p.id + '"]'));
-    const selected = patchSel ? PART_INDEX[patchSel.part] : -1;
-    const tracing = tracePart ? PART_INDEX[tracePart] : -1;
-    const padBottom = parseFloat(getComputedStyle(stage).paddingBottom) || 72;
-    const gutterTop = h - padBottom;
-    const tagY = h - 18;
-    const total = state.cables.length;
-    const cols = Math.max(1, (getComputedStyle(els.modules).gridTemplateColumns || '').split(' ').filter(Boolean).length);
-    const rows = Math.ceil(PARTS.length / cols);
-    const lastRow = rows - 1;
-    const cardGeo = cards.map((card) => {
-      if (!card) return null;
-      const cr = card.getBoundingClientRect();
-      return { left: cr.left - r.left, right: cr.right - r.left, top: cr.top - r.top, bottom: cr.bottom - r.top };
-    });
-    // Centres des couloirs entre colonnes et entre rangées : les câbles y circulent
-    // au-dessus des modules sans jamais recouvrir un bouton.
-    const colGapX = [];
-    for (let c = 0; c < cols - 1; c++) {
-      let rightEdge = -Infinity;
-      let leftEdge = Infinity;
-      for (let idx = 0; idx < PARTS.length; idx++) {
-        const g = cardGeo[idx];
-        if (!g) continue;
-        if (idx % cols === c) rightEdge = Math.max(rightEdge, g.right);
-        if (idx % cols === c + 1) leftEdge = Math.min(leftEdge, g.left);
-      }
-      colGapX[c] = isFinite(rightEdge) && isFinite(leftEdge) ? (rightEdge + leftEdge) / 2 : 0;
-    }
-    const rowGapY = [];
-    for (let rr = 0; rr < lastRow; rr++) {
-      let bottomEdge = -Infinity;
-      let topEdge = Infinity;
-      for (let idx = 0; idx < PARTS.length; idx++) {
-        const g = cardGeo[idx];
-        if (!g) continue;
-        const rowIdx = Math.floor(idx / cols);
-        if (rowIdx === rr) bottomEdge = Math.max(bottomEdge, g.bottom);
-        if (rowIdx === rr + 1) topEdge = Math.min(topEdge, g.top);
-      }
-      rowGapY[rr] = isFinite(bottomEdge) && isFinite(topEdge) ? (bottomEdge + topEdge) / 2 : 0;
-    }
-    let svg = '';
-    let top = '';
-    state.cables.forEach(([a, b], i) => {
-      const ca = cards[a];
-      const cb = cards[b];
-      if (!ca || !cb) return;
-      const ja = ca.querySelector('.jack.out i');
-      const jb = cb.querySelector('.jack.in i');
-      if (!ja || !jb) return;
-      const ra = ja.getBoundingClientRect();
-      const rb = jb.getBoundingClientRect();
-      const x1 = ra.left + ra.width / 2 - r.left;
-      const y1 = ra.top + ra.height / 2 - r.top;
-      const x2 = rb.left + rb.width / 2 - r.left;
-      const y2 = rb.top + rb.height / 2 - r.top;
-      const laneY = Math.min(h - 34, gutterTop + 10 + (i % 3) * 6);
-      const srcRow = Math.floor(a / cols);
-      const srcCol = a % cols;
-      const tgtRow = Math.floor(b / cols);
-      const tgtCol = b % cols;
-      const pts = [[x1, y1]];
-      let srcChannel = x1;
-      let srcGapY = laneY;
-      if (srcRow < lastRow && colGapX.length) {
-        srcChannel = srcCol < cols - 1 ? colGapX[srcCol] : colGapX[cols - 2];
-        srcGapY = rowGapY[srcRow];
-        pts.push([x1, srcGapY]);
-        pts.push([srcChannel, srcGapY]);
-      } else {
-        pts.push([x1, laneY]);
-      }
-      const tgtChannel = tgtCol > 0 ? colGapX[tgtCol - 1] : colGapX[0];
-      const shortcut = tgtRow < lastRow && srcRow < lastRow && colGapX.length &&
-        Math.abs(rowGapY[srcRow] - rowGapY[tgtRow]) < 1 && Math.abs(srcChannel - tgtChannel) < 1;
-      if (tgtRow < lastRow && colGapX.length) {
-        const tgtGapY = rowGapY[tgtRow];
-        if (shortcut) {
-          while (pts.length > 2) pts.pop();
-          pts.push([x2, tgtGapY]);
-          pts.push([x2, y2]);
-        } else {
-          pts.push([srcChannel, laneY]);
-          pts.push([tgtChannel, laneY]);
-          pts.push([tgtChannel, tgtGapY]);
-          pts.push([x2, tgtGapY]);
-          pts.push([x2, y2]);
-        }
-      } else {
-        pts.push([srcChannel, laneY]);
-        pts.push([x2, laneY]);
-        pts.push([x2, y2]);
-      }
-      const d = roundedCablePath(pts, 9);
-      const same = selected >= 0 && (a === selected || b === selected);
-      const traced = tracing >= 0 && (a === tracing || b === tracing);
-      const hot = same || traced || hoverCable === i;
-      const dim = (tracing >= 0 && !traced) || (hoverCable >= 0 && hoverCable !== i);
-      const cls = 'cable-group' + (hot ? ' hot' : '') + (dim ? ' dim' : '');
-      const tagX = total > 0 ? (w * (i + 1)) / (total + 1) : w / 2;
-      svg += `<g class="${cls}" data-cable="${i}">
-        <path class="cable-shadow" d="${d}"/>
-        <path class="cable-core" d="${d}"/>
-        <g class="cable-tag"><circle cx="${tagX.toFixed(1)}" cy="${tagY.toFixed(1)}" r="9.5"/><text x="${tagX.toFixed(1)}" y="${(tagY + 2.7).toFixed(1)}">${pad2(i + 1)}</text></g>
-      </g>`;
-      top += `<g class="${cls}" data-cable="${i}">
-        <circle class="cable-plug" cx="${x1.toFixed(1)}" cy="${y1.toFixed(1)}" r="6.5"/>
-        <circle class="cable-plug dest" cx="${x2.toFixed(1)}" cy="${y2.toFixed(1)}" r="6.5"/>
-      </g>`;
-    });
-    els.cables.innerHTML = svg;
-    if (els.cablesTop) els.cablesTop.innerHTML = top;
-  }
-
-  function setInspector(text) {
-    if (els.inspectorText) els.inspectorText.textContent = text;
+    els.cableList.innerHTML = state.cables.map(([a, b], i) => {
+      const A = PARTS[a];
+      const B = PARTS[b];
+      if (!A || !B) return '';
+      const key = `${A.id}:env>${B.id}:mod`;
+      return `<div class="cable-row${selCable === key ? ' sel' : ''}" data-cable="${i}" data-key="${key}" style="--c:${MOD_COLORS[i % MOD_COLORS.length]}"><span class="cable-num">${pad2(i + 1)}</span><span class="cable-sw"></span><span class="cable-path">${PART_MODULE[A.id]} ENV<span>→</span>${PART_MODULE[B.id]} MOD</span><span class="cable-fx">${CABLE_FX_TEXT[B.id]}</span><button type="button" class="cable-del" data-del="${i}" title="Retirer ce câble" aria-label="Retirer le câble ${PART_MODULE[A.id]} vers ${PART_MODULE[B.id]}"><svg class="ic"><use href="#i-x"/></svg></button></div>`;
+    }).join('') + summary;
   }
 
   function updateTraceUi() {
-    const idx = tracePart ? PART_INDEX[tracePart] : -1;
-    if (els.rack) els.rack.classList.toggle('has-trace', idx >= 0);
-    for (const card of $$('.module', els.modules)) {
-      const pi = PART_INDEX[card.dataset.part];
-      const linked = idx >= 0 && (pi === idx || state.cables.some(([a, b]) => (a === idx && b === pi) || (b === idx && a === pi)));
-      card.classList.toggle('trace', !!linked);
+    els.workspace.classList.toggle('has-trace', !!tracePart);
+    for (const def of MODULE_DEFS) {
+      const el = modRefs.mods[def.id];
+      if (!el) continue;
+      let linked = false;
+      if (tracePart) {
+        linked = def.id === tracePart || cableModel.some((c) => {
+          const a = c.from.split(':')[0];
+          const b = c.to.split(':')[0];
+          return (a === tracePart && b === def.id) || (b === tracePart && a === def.id);
+        });
+      }
+      el.classList.toggle('trace', linked);
     }
-    requestAnimationFrame(drawCables);
+    requestCables();
   }
 
-  function updateKeysNote() {
-    if (!els.keysNote) return;
-    if (selectedStep) {
-      const st = state.parts[selectedStep.part];
-      const cell = st && patternSteps(st)[selectedStep.step];
-      if (cell) {
-        els.keysNote.textContent = cell.on
-          ? `PAS ${partLabel(selectedStep.part)} ${pad2(selectedStep.step + 1)} · ${noteName(st.root + (cell.note | 0))} — CLIQUER UNE TOUCHE`
-          : `PAS ${partLabel(selectedStep.part)} ${pad2(selectedStep.step + 1)} VIDE — ACTIVEZ-LE POUR ÉCRIRE`;
+  // -------------------------------------------------------------------------
+  // Barre de génération : styles, parties, onglets de racks
+  // -------------------------------------------------------------------------
+
+  function buildStyleChips() {
+    const list = ['any', 'norules'].concat(STYLES.filter((s) => !s.chaos).map((s) => s.id));
+    els.styleChips.innerHTML = list.map((id) => `<button type="button" class="chip" data-style="${id}" style="--dot:${styleDot(id)}" title="${id === 'any' ? 'Tous les styles : chaque Aléatoire tire un style au hasard' : `${styleName(id)} — double-clic : nouveau rack tout de suite`}"><i></i>${styleName(id)}</button>`).join('');
+  }
+
+  function updateStyleChips() {
+    for (const btn of $$('.chip', els.styleChips)) {
+      const id = btn.dataset.style;
+      btn.classList.toggle('active', id === ui.pickStyle);
+      btn.classList.toggle('current', id === state.styleId);
+      btn.setAttribute('aria-pressed', id === ui.pickStyle ? 'true' : 'false');
+    }
+    if (els.randomLabel) els.randomLabel.textContent = ui.pickStyle === 'any' ? 'Aléatoire' : `Aléatoire ${styleWord(ui.pickStyle || state.styleId)}`;
+  }
+
+  function pickStyle(id) {
+    if (id !== 'any' && !STYLES.some((s) => s.id === id)) return;
+    ui.pickStyle = id;
+    saveUiPrefs();
+    updateStyleChips();
+    setInspector(id === 'any' ? 'Style : tous. Appuyez sur Aléatoire (R) : chaque rack tire un style au hasard.' : `Style ${styleName(id)} choisi. Appuyez sur Aléatoire (R) pour un nouveau rack.`);
+  }
+
+  function renderPartChips() {
+    els.partChips.innerHTML = PARTS.map((p) => {
+      const st = state.parts[p.id];
+      return `<button type="button" class="pchip${st.active ? ' on' : ''}${st.active && st.muted ? ' muted' : ''}" data-part="${p.id}" style="--c:${PART_COLORS[p.id]}" aria-pressed="${st.active ? 'true' : 'false'}" title="${st.active ? 'Retirer' : 'Ajouter'} ${PART_TITLE[p.id]} (module ${PART_MODULE[p.id]})${st.locked ? ' — verrouillé' : ''}"><i></i>${PART_TITLE[p.id]}${st.locked ? '<svg class="ic"><use href="#i-lock"/></svg>' : ''}</button>`;
+    }).join('');
+  }
+
+  function renderRackTabs() {
+    if (!els.rackTabs) return;
+    els.rackTabs.innerHTML = rackSlots.map((r, i) => {
+      if (!r) return '';
+      const active = i === activeRack;
+      const src = active ? state : r;
+      const master = src.fx && Number.isFinite(Number(src.fx.master)) ? Number(src.fx.master) : 1;
+      return `<div class="rtab${active ? ' active' : ''}" role="tab" aria-selected="${active ? 'true' : 'false'}" data-rack="${i}">
+        <button type="button" class="rtab-main" data-rack="${i}" title="Rack ${i + 1} — ${styleName(src.styleId)}"><span class="rtab-name">Rack ${i + 1}</span><span class="rtab-style">${styleName(src.styleId)} · ${src.bpm} BPM</span></button>
+        <span class="rtab-db" title="Volume master">${dbText(master)}</span>
+        <button type="button" class="rtab-x" data-close="${i}" title="Fermer le rack ${i + 1}" aria-label="Fermer le rack ${i + 1}"><svg class="ic"><use href="#i-x"/></svg></button>
+        <span class="rtab-meter" aria-hidden="true"><i></i></span>
+      </div>`;
+    }).join('');
+  }
+
+  function addRack() {
+    const slot = rackSlots.findIndex((r, i) => !r && i !== activeRack);
+    if (slot < 0) {
+      toast(`Maximum ${MAX_RACKS} racks : fermez un onglet pour en créer un autre.`, 2600);
+      return;
+    }
+    switchRack(slot);
+  }
+
+  function closeRack(i) {
+    storeActiveRack();
+    const filled = rackSlots.map((r, k) => (r ? k : -1)).filter((k) => k >= 0);
+    if (filled.length <= 1) {
+      toast('Il faut au moins un rack.', 2000);
+      return;
+    }
+    const removed = deepCopy(rackSlots[i]);
+    if (i === activeRack) {
+      const others = filled.filter((k) => k !== i);
+      const j = others.find((k) => k > i) ?? others[others.length - 1];
+      rackSlots[i] = null;
+      activeRack = j;
+      undoStack.length = 0;
+      patchSel = null;
+      tracePart = null;
+      selCable = null;
+      selectedStep = null;
+      replaceState(deepCopy(rackSlots[j]));
+      syncUi();
+      restartRender();
+    } else {
+      rackSlots[i] = null;
+      renderRackTabs();
+    }
+    saveSession();
+    toast(`Rack ${i + 1} fermé.`, 5000, {
+      label: 'Rétablir',
+      fn: () => {
+        if (rackSlots[i]) return;
+        rackSlots[i] = removed;
+        storeActiveRack();
+        switchRack(i);
+      },
+    });
+  }
+
+  // -------------------------------------------------------------------------
+  // Parties : activer, couper, solo, verrou, relance
+  // -------------------------------------------------------------------------
+
+  const FALLBACK_KIND = { kick: 'four', clap: 'back2', hat: 'off8', bass: 'roll16', lead: 'arp', pad: 'chord' };
+
+  function activatePart(id) {
+    const st = state.parts[id];
+    st.active = true;
+    state.exclude = (state.exclude || []).filter((x) => x !== id);
+    const empty = (arr) => !arr || !arr.some((c) => c.on && (id !== 'pad' || (Array.isArray(c.chord) && c.chord.length)));
+    if (empty(st.steps) && empty(st.stepsB)) {
+      const base = styleOf(state);
+      const kind = base[id] && base[id] !== 'none' ? base[id] : FALLBACK_KIND[id];
+      const style = Object.assign({}, base, { [id]: kind });
+      const rng = mulberry32(newSeed());
+      const scale = SCALES[state.scaleName].notes;
+      const a = makePartPattern(id, style, rng, scale);
+      const b = makePartPattern(id, style, rng, scale);
+      st.steps = a.steps;
+      st.stepsB = b.steps;
+      if (id === 'pad' && a.gate) st.params.gate = a.gate;
+    }
+    ensureArrangementActive(id);
+  }
+
+  function partAction(id, act) {
+    const st = state.parts[id];
+    if (!st) return;
+    const name = PART_MODULE[id];
+    if (act === 'reroll') {
+      if (st.locked) {
+        toast(`${name} est verrouillé : déverrouillez-le d’abord.`, 2400);
         return;
       }
+      rerollPartUi(id);
+      return;
     }
-    els.keysNote.textContent = 'CLIQUEZ UN PAS BASS OU LEAD ACTIF, PUIS UNE TOUCHE';
+    pushUndo();
+    if (act === 'lock') {
+      st.locked = !st.locked;
+      toast(st.locked ? `${name} verrouillé : Aléatoire, Variation et Boutons ne le touchent plus.` : `${name} déverrouillé.`, 2400);
+    } else if (act === 'toggle') {
+      if (st.active) {
+        st.active = false;
+        if (!state.exclude.includes(id)) state.exclude.push(id);
+        toast(`${PART_TITLE[id]} retiré du rack (gardé hors circuit au prochain Aléatoire).`, 2600);
+      } else {
+        activatePart(id);
+        toast(`${PART_TITLE[id]} ajouté au rack.`, 2000);
+      }
+    } else if (act === 'mute') {
+      st.muted = !st.muted;
+      if (st.muted) st.solo = false;
+    } else if (act === 'solo') {
+      st.solo = !st.solo;
+      if (st.solo) st.muted = false;
+    }
+    syncUi();
+    scheduleRender({ delay: 40 });
   }
 
-  function syncUi() {
-    updateStyleChips();
-    updateModules();
-    renderPartsPanel();
-    renderMixerPanel();
+  function toggleStep(id, idx) {
+    const st = state.parts[id];
+    const steps = st && patternSteps(st);
+    const cell = steps && steps[idx];
+    if (!cell) return;
+    pushUndo();
+    if (id === 'pad') {
+      if (cell.on) {
+        cell.on = false;
+      } else {
+        cell.on = true;
+        if (!Array.isArray(cell.chord) || !cell.chord.length) cell.chord = defaultPadChord(idx);
+      }
+    } else {
+      cell.on = !cell.on;
+      if (cell.on) {
+        if (!Number.isFinite(cell.note)) cell.note = 0;
+        if (id === 'hat') { cell.open = false; cell.accent = false; }
+      }
+    }
+    if (id === 'bass' || id === 'lead') {
+      if (cell.on) selectedStep = { part: id, step: idx };
+      else if (selectedStep && selectedStep.part === id && selectedStep.step === idx) selectedStep = null;
+    }
+    if (!st.active) activatePart(id);
+    syncUi();
+    scheduleRender({ delay: 50 });
+  }
+
+  function nudgeNote(id, idx, delta) {
+    if (id !== 'bass' && id !== 'lead') return false;
+    const st = state.parts[id];
+    const cell = st && patternSteps(st)[idx];
+    if (!cell || !cell.on) return false;
+    pushUndo();
+    cell.note = clamp(cell.note + delta, -12, 24);
+    selectedStep = { part: id, step: idx };
+    syncUi();
+    scheduleRender({ delay: 90 });
+    return true;
+  }
+
+  function setEditPattern(p) {
+    const next = p === 'B' ? 'B' : 'A';
+    if (next === editPattern) return;
+    editPattern = next;
     renderSequencer();
-    renderArrange();
-    renderCableList();
-    renderFxSliders();
-    renderMeta();
-    updatePatchUi();
-    updateUndoButton();
-    if (racksReady) {
-      storeActiveRack();
-      renderRackTabs();
-      scheduleSave();
+    updateModules();
+    toast(next === 'B' ? 'Motif B affiché : modifiez la variante.' : 'Motif A affiché : modifiez le motif principal.', 2000);
+  }
+
+  function clearRack() {
+    pushUndo();
+    let kept = 0;
+    for (const p of PARTS) {
+      const st = state.parts[p.id];
+      if (st.locked) { kept++; continue; }
+      for (const arr of [st.steps, st.stepsB]) {
+        for (const c of arr) {
+          c.on = false;
+          c.accent = false;
+          c.slide = false;
+          c.open = false;
+          if (p.id === 'pad') c.chord = [];
+        }
+      }
     }
-    requestAnimationFrame(drawCables);
+    state.cables = [];
+    selectedStep = null;
+    selCable = null;
+    syncUi();
+    scheduleRender({ delay: 0 });
+    toast(`Rack effacé : motifs vides et câbles de modulation retirés${kept ? ` (${kept} partie${kept > 1 ? 's' : ''} verrouillée${kept > 1 ? 's' : ''} gardée${kept > 1 ? 's' : ''})` : ''}. Cliquez des pas pour écrire.`, 3600);
   }
 
   // -------------------------------------------------------------------------
-  // Séquenceur
+  // Panneau Séquenceur
   // -------------------------------------------------------------------------
+
+  function refreshStepCells() {
+    const cols = Array.from({ length: 16 }, () => []);
+    for (const el of document.querySelectorAll('.sq-cell[data-step], .sqm-cell[data-step]')) {
+      const i = Number(el.dataset.step);
+      if (i >= 0 && i < 16) cols[i].push(el);
+    }
+    modRefs.stepCells = cols;
+  }
 
   function updatePatternToggle() {
     if (!els.patToggle) return;
-    for (const btn of $$('.pat-btn', els.patToggle)) {
-      const active = btn.dataset.pattern === editPattern;
-      btn.classList.toggle('active', active);
-      btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+    for (const btn of $$('[data-pattern]', els.patToggle)) {
+      btn.setAttribute('aria-pressed', btn.dataset.pattern === editPattern ? 'true' : 'false');
     }
+  }
+
+  function partButtons(id, st, withExtra = true) {
+    let html = `<button type="button" class="mini${st.muted ? ' on' : ''}" data-act="mute" data-part="${id}" aria-pressed="${st.muted ? 'true' : 'false'}" title="Couper ${PART_MODULE[id]}">M</button><button type="button" class="mini solo${st.solo ? ' on' : ''}" data-act="solo" data-part="${id}" aria-pressed="${st.solo ? 'true' : 'false'}" title="Solo ${PART_MODULE[id]}">S</button>`;
+    if (withExtra) {
+      html += `<button type="button" class="mini lock${st.locked ? ' on' : ''}" data-act="lock" data-part="${id}" aria-pressed="${st.locked ? 'true' : 'false'}" title="${st.locked ? 'Déverrouiller' : 'Verrouiller'} ${PART_MODULE[id]}"><svg class="ic"><use href="#i-lock"/></svg></button><button type="button" class="mini reroll" data-act="reroll" data-part="${id}" title="Relancer seulement ${PART_MODULE[id]}"><svg class="ic"><use href="#i-reroll"/></svg></button>`;
+    }
+    return html;
   }
 
   function renderSequencer() {
     updatePatternToggle();
-    const anySolo = PARTS.some((p) => state.parts[p.id].solo);
-    const headCells = Array.from({ length: 16 }, (_, i) => `<span class="seq-head-cell${i % 4 === 0 ? ' beat' : ''}">${pad2(i + 1)}</span>`).join('');
-    let html = `<div class="seq-head"><span class="seq-head-label" aria-hidden="true"></span><div class="seq-head-steps">${headCells}</div></div>`;
-
+    const anySolo = anySoloOn();
+    let html = `<div class="sq-ruler"><span></span><div class="sq-steps">${[0, 1, 2, 3].map((b) => `<span>${[0, 1, 2, 3].map((k) => `<em class="${k === 0 ? 'beat' : ''}">${b * 4 + k + 1}</em>`).join('')}</span>`).join('')}</div></div>`;
     for (const p of PARTS) {
       const st = state.parts[p.id];
-      const audible = st.active && (anySolo ? st.solo : !st.muted);
       const steps = patternSteps(st);
-      const cells = steps.map((cell, i) => {
-        let cls = 'step';
+      const beats = [0, 1, 2, 3].map((b) => `<div class="sq-beat">${[0, 1, 2, 3].map((k) => {
+        const i = b * 4 + k;
+        const cell = steps[i];
+        let cls = 'sq-cell';
         if (cell.on) cls += ' on';
         if (cell.on && cell.accent) cls += ' acc';
         if (cell.on && cell.slide) cls += ' sld';
@@ -1888,15 +2626,319 @@
           if (p.id === 'bass' || p.id === 'lead') label = noteName(st.root + cell.note);
           else if (p.id === 'pad' && Array.isArray(cell.chord) && cell.chord.length) label = chordLabel(cell.chord, st.root);
         }
-        const pitchHint = (p.id === 'bass' || p.id === 'lead') ? ' — molette ou flèches : hauteur' : '';
-        const title = `${p.name} · motif ${editPattern} · pas ${pad2(i + 1)}${cell.on ? ' · actif' : ' · vide'}${pitchHint}`;
-        return `<button type="button" class="${cls}" data-part="${p.id}" data-step="${i}" aria-pressed="${cell.on ? 'true' : 'false'}" title="${title}" aria-label="${p.name}, motif ${editPattern}, pas ${i + 1}${cell.on ? ', actif' : ', vide'}">${label ? `<span class="step-note">${label}</span>` : ''}</button>`;
-      }).join('');
-      html += `<div class="seq-row${audible ? '' : ' is-off'}" data-part="${p.id}"><div class="seq-label"><span class="seq-num">${p.num}</span><span class="seq-name">${p.name}${editPattern === 'B' ? ' · B' : ''}</span></div><div class="seq-steps">${cells}</div></div>`;
+        return `<button type="button" class="${cls}" data-part="${p.id}" data-step="${i}" aria-pressed="${cell.on ? 'true' : 'false'}" aria-label="${PART_MODULE[p.id]}, motif ${editPattern}, pas ${i + 1}${cell.on ? ', actif' : ', vide'}">${label}</button>`;
+      }).join('')}</div>`).join('');
+      html += `<div class="sq-row${isAudible(p.id, anySolo) ? '' : ' off'}" data-part="${p.id}" style="--c:${PART_COLORS[p.id]}"><div class="sq-head"><span class="sq-sw"></span><span class="sq-name">${PART_TITLE[p.id]}${editPattern === 'B' ? ' · B' : ''}</span><span class="sq-btns">${partButtons(p.id, st)}</span></div><div class="sq-steps">${beats}</div></div>`;
     }
     els.seqInner.innerHTML = html;
+    refreshStepCells();
     applyPlayhead(lastStep);
     updateKeysNote();
+  }
+
+  function updateKeysNote() {
+    if (!els.keysNote) return;
+    if (selectedStep) {
+      const st = state.parts[selectedStep.part];
+      const cell = st && patternSteps(st)[selectedStep.step];
+      if (cell) {
+        els.keysNote.textContent = cell.on
+          ? `${PART_MODULE[selectedStep.part]} · pas ${selectedStep.step + 1} · ${noteName(st.root + (cell.note | 0))} — touchez une note`
+          : `${PART_MODULE[selectedStep.part]} · pas ${selectedStep.step + 1} vide — activez-le pour écrire`;
+        return;
+      }
+    }
+    els.keysNote.textContent = 'Cliquez un pas BASS ou LEAD actif, puis une touche';
+  }
+
+  // -------------------------------------------------------------------------
+  // Panneau Arrangeur
+  // -------------------------------------------------------------------------
+
+  function autoPoints() {
+    const n = state.bars;
+    const vals = Array.from({ length: n }, (_, i) => clamp(Number(state.automation[i] ?? 0.5), 0, 1));
+    const pts = vals.map((v, i) => `${(((i + 0.5) / n) * 100).toFixed(2)},${((1 - v) * 100).toFixed(2)}`);
+    const first = `0,${((1 - vals[0]) * 100).toFixed(2)}`;
+    const last = `100,${((1 - vals[n - 1]) * 100).toFixed(2)}`;
+    return { vals, line: [first].concat(pts, [last]).join(' ') };
+  }
+
+  function paintAuto() {
+    const box = els.arrangeGrid && $('#ar-auto', els.arrangeGrid);
+    if (!box) return;
+    const { vals, line } = autoPoints();
+    const poly = $('polyline', box);
+    const fill = $('polygon', box);
+    if (poly) poly.setAttribute('points', line);
+    if (fill) fill.setAttribute('points', `0,100 ${line} 100,100`);
+    for (const pt of $$('.auto-pt', box)) {
+      const i = Number(pt.dataset.auto);
+      const v = vals[i];
+      pt.style.top = `calc(6px + ${(1 - v).toFixed(3)} * (100% - 12px))`;
+      pt.setAttribute('aria-valuenow', String(Math.round(v * 100)));
+      pt.title = `Filtre · mesure ${i + 1} : ${Math.round(v * 100)}`;
+    }
+  }
+
+  function renderArrange() {
+    if (!els.arrangeGrid) return;
+    const bars = state.bars;
+    const anySolo = anySoloOn();
+    let html = `<div class="ar-ruler"><div class="ar-corner"><b>Arrangement</b>A → B → vide</div><div class="ar-bars">${Array.from({ length: bars }, (_, i) => `<span class="ar-bar" data-bar="${i}">${i + 1}</span>`).join('')}</div></div>`;
+    for (const p of PARTS) {
+      const st = state.parts[p.id];
+      const row = state.arrange[p.id] || Array(bars).fill(1);
+      const cells = Array.from({ length: bars }, (_, i) => {
+        const val = st.active ? clamp(Math.round(Number(row[i] ?? 1)), 0, 2) : 0;
+        if (val === 0) {
+          return `<button type="button" class="clip off" data-part="${p.id}" data-bar="${i}" aria-label="${PART_MODULE[p.id]}, mesure ${i + 1} : vide"><span class="clip-tag">·</span></button>`;
+        }
+        const steps = val === 2 ? (st.stepsB || st.steps) : st.steps;
+        const mini = steps.map((c) => `<i${c.on ? ' class="on"' : ''}></i>`).join('');
+        return `<button type="button" class="clip ${val === 2 ? 'b' : 'a'}" data-part="${p.id}" data-bar="${i}" aria-label="${PART_MODULE[p.id]}, mesure ${i + 1} : motif ${val === 2 ? 'B' : 'A'}"><span class="clip-tag">${PART_MODULE[p.id]} · ${val === 2 ? 'B' : 'A'}</span><span class="clip-mini">${mini}</span></button>`;
+      }).join('');
+      html += `<div class="ar-row${isAudible(p.id, anySolo) ? '' : ' off'}" data-part="${p.id}" style="--c:${PART_COLORS[p.id]}"><div class="ar-track"><span class="sq-sw"></span><span class="sq-name">${PART_TITLE[p.id]}</span><span class="sq-btns">${partButtons(p.id, st, false)}</span></div><div class="ar-cells">${cells}</div></div>`;
+    }
+    const fades = Array.from({ length: bars }, (_, i) => (state.fades && state.fades[i] ? 1 : 0));
+    html += `<div class="ar-row"><div class="ar-sub"><b>Fondus</b>liaison à l’entrée de la mesure</div><div class="ar-cells">${fades.map((v, i) => `<button type="button" class="fade-btn${v ? ' on' : ''}" data-fade="${i}" aria-pressed="${v ? 'true' : 'false'}" title="Fondu à l’entrée de la mesure ${i + 1}">${v ? '≈' : '·'}</button>`).join('')}</div></div>`;
+    const { vals, line } = autoPoints();
+    html += `<div class="ar-row"><div class="ar-sub"><b>Filtre</b>automation · acid, lead, chord</div><div class="ar-auto" id="ar-auto"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><polygon points="0,100 ${line} 100,100"/><polyline points="${line}"/></svg>${vals.map((v, i) => `<button type="button" class="auto-pt" data-auto="${i}" role="slider" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(v * 100)}" aria-label="Filtre, mesure ${i + 1}" title="Filtre · mesure ${i + 1} : ${Math.round(v * 100)}" style="left:${(((i + 0.5) / bars) * 100).toFixed(2)}%;top:calc(6px + ${(1 - v).toFixed(3)} * (100% - 12px))"></button>`).join('')}</div></div>`;
+    html += '<div class="ar-overlay" aria-hidden="true"><div class="ar-playhead" id="ar-playhead"></div></div>';
+    els.arrangeGrid.innerHTML = html;
+    els.arrangeGrid.classList.toggle('live-arr', wantPlay);
+    lastBar = -2;
+    setPlayingBar(wantPlay && isReady && player.playing ? barAtTime(playbackPosition()) : -1);
+  }
+
+  // -------------------------------------------------------------------------
+  // Panneau Mixeur
+  // -------------------------------------------------------------------------
+
+  function renderMixer() {
+    if (!els.mixList) return;
+    const anySolo = anySoloOn();
+    const strips = PARTS.map((p, i) => {
+      const st = state.parts[p.id];
+      return `<div class="strip${isAudible(p.id, anySolo) ? '' : ' off'}" data-part="${p.id}" style="--c:${PART_COLORS[p.id]}"><div class="strip-name"><i></i>${PART_TITLE[p.id]}</div><div class="strip-db" data-ctl-text="m:${p.id}:gain"></div>${faderHtml(`m:${p.id}:gain`, `f-${p.id}`)}${knobHtml(`m:${p.id}:pan`, 'sm', 'dark', 'PAN')}<div class="strip-btns">${partButtons(p.id, st, false)}</div><div class="strip-num">${i + 1}</div></div>`;
+    }).join('');
+    const bus = `<div class="strip bus"><div class="strip-name">Bus FX</div>${knobHtml('fx:drive', 'md', 'dark', 'DRIVE')}${knobHtml('fx:delay', 'md', 'dark', 'DELAY')}${knobHtml('fx:space', 'md', 'dark', 'SPACE')}<div class="strip-num bus">FX</div></div>`;
+    const master = `<div class="strip master"><div class="strip-name">Master</div><div class="strip-db" data-ctl-text="fx:master"></div>${faderHtml('fx:master', 'L', true)}<div class="strip-num bus">ST</div></div>`;
+    els.mixList.innerHTML = strips + bus + master;
+    refreshMeterEls();
+  }
+
+  // -------------------------------------------------------------------------
+  // Méta, tempo, synchronisation générale
+  // -------------------------------------------------------------------------
+
+  function renderDuration() {
+    if (els.metaDuration) els.metaDuration.textContent = `${fmtSec(currentDuration || estimateDuration())} s`;
+  }
+
+  function renderTempoBits() {
+    renderLcds();
+    if (els.metaTempo) els.metaTempo.textContent = `${state.bpm} BPM · swing ${Math.round((Number(state.swing) || 0) * 100)} %`;
+    if (document.activeElement !== els.bpmInput) els.bpmInput.value = String(state.bpm);
+    renderDuration();
+    renderRackTabs();
+  }
+
+  function renderMeta() {
+    if (els.keyTag) els.keyTag.textContent = `${keyLabel()} · ${seedHex(state.seed)}`;
+    if (els.metaStyle) els.metaStyle.textContent = styleName(state.styleId);
+    if (els.metaKey) els.metaKey.textContent = keyLabel();
+    if (els.metaSeed) els.metaSeed.textContent = seedHex(state.seed);
+    if (els.metaCables) els.metaCables.textContent = `${state.cables.length} de modulation`;
+    renderTempoBits();
+  }
+
+  function syncUi() {
+    if (selCable && !computeCables().some((c) => cableKey(c) === selCable)) selCable = null;
+    updateStyleChips();
+    renderPartChips();
+    positionModules();
+    updateModules();
+    renderSequencer();
+    renderArrange();
+    renderMixer();
+    updateAllCtls();
+    renderCableList();
+    renderMeta();
+    updatePatchUi();
+    updateUndoButton();
+    if (racksReady) {
+      storeActiveRack();
+      renderRackTabs();
+      scheduleSave();
+    }
+    requestCables();
+    if (tracePart) updateTraceUi();
+  }
+
+  // -------------------------------------------------------------------------
+  // Thème et panneau du bas
+  // -------------------------------------------------------------------------
+
+  function applyTheme() {
+    document.documentElement.setAttribute('data-theme', ui.theme);
+    const meta = $('meta[name="theme-color"]');
+    if (meta) meta.setAttribute('content', ui.theme === 'dark' ? '#1d1d1d' : '#f3f3f1');
+  }
+
+  function toggleTheme() {
+    ui.theme = ui.theme === 'dark' ? 'light' : 'dark';
+    applyTheme();
+    saveUiPrefs();
+    requestCables();
+  }
+
+  function isNarrow() {
+    return window.matchMedia('(max-width: 900px)').matches;
+  }
+
+  function applyDock() {
+    els.dock.classList.toggle('collapsed', !ui.dockOpen);
+    els.dock.style.setProperty('--dock-h', `${ui.dockH}px`);
+    for (const t of $$('.dock-tab', els.dock)) {
+      const on = t.dataset.tab === ui.dockTab;
+      t.classList.toggle('active', on);
+      t.setAttribute('aria-selected', on ? 'true' : 'false');
+    }
+    for (const p of $$('.pane', els.dock)) p.hidden = p.dataset.pane !== ui.dockTab;
+    for (const b of $$('.rail-btn')) {
+      const v = b.dataset.view;
+      b.classList.toggle('active', v === 'rack' ? !ui.dockOpen : (ui.dockOpen && v === ui.dockTab));
+    }
+    if (els.dockToggle) els.dockToggle.setAttribute('aria-label', ui.dockOpen ? 'Replier le panneau' : 'Déplier le panneau');
+  }
+
+  function openDock(tab) {
+    if (DOCK_TABS.includes(tab)) ui.dockTab = tab;
+    ui.dockOpen = true;
+    applyDock();
+    saveUiPrefs();
+  }
+
+  function setTool(tool) {
+    ui.tool = tool === 'hand' ? 'hand' : 'select';
+    for (const b of $$('[data-tool]')) b.classList.toggle('active', b.dataset.tool === ui.tool);
+    els.rack.classList.toggle('tool-hand', ui.tool === 'hand');
+  }
+
+  // -------------------------------------------------------------------------
+  // Lumières, vumètres et notes pendant la lecture
+  // -------------------------------------------------------------------------
+
+  const meterEnv = { kick: 0, clap: 0, hat: 0, bass: 0, lead: 0, pad: 0 };
+  const masterLevel = { L: 0, R: 0 };
+  let anBuf = null;
+  let lastTrig = -1;
+
+  function readMaster() {
+    if (!player.anL || !player.anR || !wantPlay || !player.playing) {
+      masterLevel.L *= 0.8;
+      masterLevel.R *= 0.8;
+      return;
+    }
+    if (!anBuf) anBuf = new Float32Array(player.anL.fftSize);
+    const peakOf = (an) => {
+      an.getFloatTimeDomainData(anBuf);
+      let pk = 0;
+      for (let i = 0; i < anBuf.length; i++) {
+        const a = Math.abs(anBuf[i]);
+        if (a > pk) pk = a;
+      }
+      return pk > 0.0002 ? clamp((20 * Math.log10(pk) + 48) / 48, 0, 1) : 0;
+    };
+    masterLevel.L = Math.max(peakOf(player.anL), masterLevel.L * 0.9);
+    masterLevel.R = Math.max(peakOf(player.anR), masterLevel.R * 0.9);
+  }
+
+  function paintMeters() {
+    for (const el of modRefs.meters) {
+      const k = el.dataset.meter;
+      let v = 0;
+      if (k === 'L' || k === 'R') v = masterLevel[k];
+      else if (k.startsWith('f-')) v = meterEnv[k.slice(2)] || 0;
+      else v = meterEnv[k] || 0;
+      el.style.setProperty('--m', v.toFixed(3));
+    }
+    const tabMeter = els.rackTabs && $('.rtab.active .rtab-meter', els.rackTabs);
+    if (tabMeter) tabMeter.style.setProperty('--m', Math.max(masterLevel.L, masterLevel.R).toFixed(3));
+    if (modRefs.leds.out) modRefs.leds.out.classList.toggle('on', Math.max(masterLevel.L, masterLevel.R) > 0.55);
+  }
+
+  function resetMeters() {
+    for (const k of Object.keys(meterEnv)) meterEnv[k] = 0;
+    masterLevel.L = 0;
+    masterLevel.R = 0;
+    lastTrig = -1;
+    for (const id of Object.keys(modRefs.leds)) modRefs.leds[id].classList.remove('on');
+    lastNote.bass = '';
+    lastNote.lead = '';
+    lastNote.pad = '';
+    paintMeters();
+    renderLcds();
+  }
+
+  function triggerAt(globalStep) {
+    if (globalStep === lastTrig) return;
+    lastTrig = globalStep;
+    if (globalStep < 0) return;
+    const bar = Math.floor(globalStep / 16) % state.bars;
+    const step = globalStep % 16;
+    const anySolo = anySoloOn();
+    let any = false;
+    let lcdDirty = false;
+    for (const p of PARTS) {
+      const st = state.parts[p.id];
+      let cell = null;
+      if (isAudible(p.id, anySolo)) {
+        const clip = clamp(Math.round(Number((state.arrange[p.id] || [])[bar] ?? 1)), 0, 2);
+        if (clip > 0) {
+          const steps = clip === 2 ? (st.stepsB || st.steps) : st.steps;
+          const c = steps[step];
+          if (c && c.on && (p.id !== 'pad' || (Array.isArray(c.chord) && c.chord.length))) cell = c;
+        }
+      }
+      const led = modRefs.leds[p.id];
+      if (led) led.classList.toggle('on', !!cell);
+      if (!cell) continue;
+      any = true;
+      meterEnv[p.id] = Math.min(1, (cell.accent ? 1 : 0.8) * (0.45 + 0.55 * clamp(Number(st.gain ?? 1), 0, 1.5) / 1.5) + 0.12);
+      if (p.id === 'bass' || p.id === 'lead') {
+        lastNote[p.id] = noteName(st.root + (cell.note | 0));
+        lcdDirty = true;
+      } else if (p.id === 'pad') {
+        lastNote.pad = chordLabel(cell.chord, st.root);
+        lcdDirty = true;
+      }
+    }
+    if (modRefs.leds.clock) modRefs.leds.clock.classList.toggle('on', step % 4 === 0);
+    if (modRefs.leds.seq) modRefs.leds.seq.classList.toggle('on', any);
+    if (modRefs.leds.mix) modRefs.leds.mix.classList.toggle('on', any);
+    if (modRefs.leds.drive) modRefs.leds.drive.classList.toggle('on', any && state.fx.drive > 0.05);
+    if (modRefs.leds.delay) modRefs.leds.delay.classList.toggle('on', step % 4 === 3 && state.fx.delay > 0.02);
+    if (modRefs.leds.space) modRefs.leds.space.classList.toggle('on', any && state.fx.space > 0.02);
+    if (lcdDirty) renderLcds();
+  }
+
+  function setPosReadout(globalStep) {
+    if (!els.posReadout) return;
+    const bars = $$('i', els.posBars);
+    if (globalStep < 0) {
+      els.posReadout.textContent = '1.1.1';
+      bars.forEach((b) => { b.classList.remove('on', 'past'); });
+      return;
+    }
+    const bar = Math.floor(globalStep / 16);
+    const step = globalStep % 16;
+    els.posReadout.textContent = `${bar + 1}.${Math.floor(step / 4) + 1}.${(step % 4) + 1}`;
+    bars.forEach((b, i) => {
+      b.classList.toggle('on', i === bar);
+      b.classList.toggle('past', i < bar);
+    });
   }
 
   // -------------------------------------------------------------------------
@@ -1948,6 +2990,16 @@
       player.master = player.ctx.createGain();
       player.master.gain.value = 1;
       player.master.connect(player.ctx.destination);
+      try {
+        const split = player.ctx.createChannelSplitter(2);
+        player.anL = player.ctx.createAnalyser();
+        player.anR = player.ctx.createAnalyser();
+        player.anL.fftSize = 1024;
+        player.anR.fftSize = 1024;
+        player.master.connect(split);
+        split.connect(player.anL, 0);
+        split.connect(player.anR, 1);
+      } catch (_) { /* vumètre facultatif */ }
     }
     return player.ctx;
   }
@@ -2180,9 +3232,16 @@
     return bodyDuration() + 1.6;
   }
 
-  function toast(message, ms = 2600) {
+  let toastAction = null;
+
+  function toast(message, ms = 2600, action = null) {
     if (!els.toast) return;
-    els.toast.textContent = message;
+    els.toastText.textContent = message;
+    toastAction = action && typeof action.fn === 'function' ? action.fn : null;
+    if (els.toastAct) {
+      els.toastAct.hidden = !toastAction;
+      els.toastAct.textContent = toastAction ? action.label : '';
+    }
     els.toast.classList.add('show');
     clearTimeout(toastTimer);
     toastTimer = setTimeout(() => els.toast.classList.remove('show'), ms);
@@ -2196,10 +3255,12 @@
 
   function syncTransport() {
     els.playBtn.classList.toggle('is-playing', wantPlay);
-    els.playIcon.textContent = wantPlay ? '❚❚' : '▶';
-    els.playLabel.textContent = wantPlay ? 'PAUSE' : 'LIRE';
+    els.playBtn.innerHTML = `<svg class="ic"><use href="#i-${wantPlay ? 'pause' : 'play'}"/></svg>`;
     els.playBtn.setAttribute('aria-label', wantPlay ? 'Mettre en pause' : 'Lire');
-    els.rack.classList.toggle('live', wantPlay);
+    els.workspace.classList.toggle('live', wantPlay);
+    if (els.arrangeGrid) els.arrangeGrid.classList.toggle('live-arr', wantPlay);
+    const run = modRefs.mods.clock && $('[data-act="run"]', modRefs.mods.clock);
+    if (run) run.classList.toggle('on', wantPlay);
   }
 
   function onRenderError(err) {
@@ -2269,7 +3330,7 @@
         const oldUrl = currentUrl;
         currentUrl = URL.createObjectURL(blob);
         if (oldUrl) setTimeout(() => URL.revokeObjectURL(oldUrl), 2000);
-        els.metaDuration.textContent = fmtSec(currentDuration || estimateDuration()) + ' S';
+        renderDuration();
         player.bufferId = jobId;
         applyBuffer(buffer, bodyDur, payload.bars);
         if (wantPlay && !player.playing) {
@@ -2349,27 +3410,30 @@
     haltPlayback();
     applyPlayhead(-1);
     setPlayingBar(-1);
-    els.barReadout.textContent = '01';
+    setPosReadout(-1);
     syncTransport();
     setStatus('PRÊT');
   }
 
   // -------------------------------------------------------------------------
-  // Tête de lecture
+  // Tête de lecture, lumières et vumètres
   // -------------------------------------------------------------------------
 
-  function stepAtTime(t) {
+  function slotDuration() {
     const body = player.bodyDur > 0 ? player.bodyDur : bodyDuration();
     const bars = player.bars > 0 ? player.bars : state.bars;
-    if (!Number.isFinite(t) || t < 0 || t >= body || !(body > 0)) return -1;
-    const slot = body / (bars * 16);
-    return Math.floor((t % body) / slot) % 16;
+    return { body, bars, slot: body / (bars * 16) };
+  }
+
+  function globalStepAt(t) {
+    const { body, bars, slot } = slotDuration();
+    if (!Number.isFinite(t) || t < 0 || !(body > 0)) return -1;
+    return Math.floor((t % body) / slot) % (bars * 16);
   }
 
   function barAtTime(t) {
     if (!Number.isFinite(t) || t <= 0) return 0;
-    const body = player.bodyDur > 0 ? player.bodyDur : bodyDuration();
-    const bars = player.bars > 0 ? player.bars : state.bars;
+    const { body, bars } = slotDuration();
     return Math.max(0, Math.min(bars - 1, Math.floor(t / (body / bars))));
   }
 
@@ -2377,42 +3441,50 @@
     if (bar === lastBar) return;
     lastBar = bar;
     if (!els.arrangeGrid) return;
-    for (const el of $$('.arr-bar', els.arrangeGrid)) {
-      el.classList.toggle('live', Number(el.dataset.bar) === bar);
-    }
+    for (const el of $$('.ar-bar', els.arrangeGrid)) el.classList.toggle('live', Number(el.dataset.bar) === bar);
   }
 
   function applyPlayhead(step) {
-    for (const n of $$('.step.playing', els.seqInner)) n.classList.remove('playing');
-    if (step >= 0) {
-      for (const n of $$('.step[data-step="' + step + '"]', els.seqInner)) n.classList.add('playing');
-    }
+    const cols = modRefs.stepCells || [];
+    if (lastStep >= 0 && cols[lastStep]) for (const n of cols[lastStep]) n.classList.remove('now');
+    for (const n of $$('.sq-cell.now, .sqm-cell.now')) n.classList.remove('now');
+    if (step >= 0 && cols[step]) for (const n of cols[step]) n.classList.add('now');
     lastStep = step;
   }
 
-  function updatePlayhead() {
-    if (wantPlay && isReady && player.playing) {
-      const t = playbackPosition();
-      applyPlayhead(stepAtTime(t));
-      const bar = barAtTime(t);
-      els.barReadout.textContent = pad2(bar + 1);
-      setPlayingBar(bar);
-    } else {
-      applyPlayhead(-1);
-      setPlayingBar(-1);
-    }
+  function moveArrangePlayhead(t) {
+    const ph = els.arrangeGrid && $('#ar-playhead', els.arrangeGrid);
+    if (!ph) return;
+    const { body } = slotDuration();
+    const frac = body > 0 && t >= 0 ? (t % body) / body : 0;
+    ph.style.left = `${(frac * 100).toFixed(3)}%`;
   }
 
   function tick() {
     playheadRaf = null;
-    if (!wantPlay || !player.playing) return;
+    readMaster();
+    for (const k of Object.keys(meterEnv)) meterEnv[k] *= 0.88;
+    if (!wantPlay || !player.playing) {
+      paintMeters();
+      if (masterLevel.L > 0.01 || masterLevel.R > 0.01 || Object.values(meterEnv).some((v) => v > 0.01)) {
+        playheadRaf = requestAnimationFrame(tick);
+      } else {
+        resetMeters();
+      }
+      return;
+    }
     scheduleLoopSources();
     const t = playbackPosition();
-    const step = stepAtTime(t);
+    const g = globalStepAt(t);
+    const step = g < 0 ? -1 : g % 16;
     if (step !== lastStep) applyPlayhead(step);
-    const bar = barAtTime(t);
-    els.barReadout.textContent = pad2(bar + 1);
-    setPlayingBar(bar);
+    if (g !== lastTrig) {
+      triggerAt(g);
+      setPosReadout(g);
+    }
+    setPlayingBar(barAtTime(t));
+    moveArrangePlayhead(t);
+    paintMeters();
     playheadRaf = requestAnimationFrame(tick);
   }
 
@@ -2440,7 +3512,7 @@
     generateTrack(styleId, newSeed());
     syncUi();
     restartRender();
-    toast('Nouveau rack ' + getStyle(styleId).label + '.');
+    toast('Nouveau rack ' + styleWord(styleId) + '.', 1800);
   }
 
   function doVariation() {
@@ -2599,7 +3671,7 @@
   async function exportStems() {
     if (exportBusy) { toast('Export déjà en cours.', 2000); return; }
     exportBusy = true;
-    const btns = [els.exportStemsBtn, els.exportMix, els.exportMidiBtn].filter(Boolean);
+    const btns = $$('[data-act^="export-"], #rec');
     btns.forEach((b) => { b.disabled = true; });
     try {
       const base = serializeState();
@@ -2842,8 +3914,9 @@
     if (bpm !== state.bpm) {
       pushUndo();
       state.bpm = bpm;
-      els.metaTempo.textContent = bpm + ' BPM';
-      scheduleRender({ restart: wantPlay, delay: fromInput ? 80 : 180 });
+      updateCtl('g:bpm');
+      renderTempoBits();
+      scheduleRender({ delay: fromInput ? 80 : 180 });
     }
     if (!fromInput || Number(els.bpmInput.value) !== bpm) els.bpmInput.value = String(bpm);
   }
@@ -2852,380 +3925,673 @@
   // Événements
   // -------------------------------------------------------------------------
 
+  const CONTROL_SEL = '[data-ctl], .jk, button, input, a, select, .sqm-cell';
+  let ctlDrag = null;
+  let modDrag = null;
+  let panDrag = null;
+  let dockDrag = null;
+  let autoDrag = null;
+
+  function bindControls() {
+    // Boutons rotatifs et faders : glisser verticalement, molette, flèches, double-clic.
+    document.addEventListener('pointerdown', (e) => {
+      const el = e.target.closest('[data-ctl]');
+      if (!el) return;
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      const id = el.dataset.ctl;
+      const c = ctl(id);
+      if (!c) return;
+      e.preventDefault();
+      e.stopPropagation();
+      try { el.focus({ preventScroll: true }); } catch (_) { /* ignore */ }
+      const fader = el.classList.contains('fader');
+      const track = fader ? el.querySelector('.fd-track') : null;
+      ctlDrag = { el, id, c, pid: e.pointerId, y: e.clientY, v0: c.get(), pushed: false, fader, h: track ? track.getBoundingClientRect().height : 0 };
+      try { el.setPointerCapture(e.pointerId); } catch (_) { /* ignore */ }
+      el.classList.add('dragging');
+      showTip(el, `${el.dataset.label || c.label} · ${c.text(c.get())}`);
+      setInspector(`${ctlLabel(el, c)} — ${c.hint}`);
+    }, true);
+
+    document.addEventListener('pointermove', (e) => {
+      if (!ctlDrag || e.pointerId !== ctlDrag.pid) return;
+      const dy = ctlDrag.y - e.clientY;
+      if (!ctlDrag.pushed && Math.abs(dy) < 2) return;
+      if (!ctlDrag.pushed) {
+        pushUndo();
+        ctlDrag.pushed = true;
+      }
+      const sens = ctlDrag.fader ? 1 / Math.max(60, ctlDrag.h) : (e.shiftKey ? 0.0015 : 0.005);
+      const v = clamp(ctlDrag.v0 + dy * sens, 0, 1);
+      applyCtl(ctlDrag.id, v, 80);
+      showTip(ctlDrag.el, `${ctlDrag.el.dataset.label || ctlDrag.c.label} · ${ctlDrag.c.text(v)}`);
+    });
+
+    const endCtl = (e) => {
+      if (!ctlDrag || (e && e.pointerId !== undefined && e.pointerId !== ctlDrag.pid)) return;
+      const moved = ctlDrag.pushed;
+      ctlDrag.el.classList.remove('dragging');
+      ctlDrag = null;
+      hideTip();
+      if (moved) scheduleRender({ delay: 0 });
+    };
+    document.addEventListener('pointerup', endCtl);
+    document.addEventListener('pointercancel', endCtl);
+
+    document.addEventListener('wheel', (e) => {
+      const el = e.target.closest('[data-ctl]');
+      if (!el || !e.deltaY) return;
+      const c = ctl(el.dataset.ctl);
+      if (!c) return;
+      e.preventDefault();
+      pushUndo();
+      const v = clamp(c.get() + (e.deltaY < 0 ? 1 : -1) * (e.shiftKey ? 0.01 : 0.025), 0, 1);
+      applyCtl(el.dataset.ctl, v, 140);
+      showTip(el, `${el.dataset.label || c.label} · ${c.text(v)}`);
+      clearTimeout(bindControls.tipTimer);
+      bindControls.tipTimer = setTimeout(hideTip, 700);
+    }, { passive: false });
+
+    document.addEventListener('keydown', (e) => {
+      const el = e.target && e.target.closest ? e.target.closest('[data-ctl]') : null;
+      if (!el) return;
+      const keys = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Home', 'End'];
+      if (!keys.includes(e.key)) return;
+      const c = ctl(el.dataset.ctl);
+      if (!c) return;
+      e.preventDefault();
+      e.stopPropagation();
+      const cur = c.get();
+      let v = cur;
+      if (e.key === 'ArrowUp' || e.key === 'ArrowRight') v = cur + (e.shiftKey ? 0.1 : 0.025);
+      else if (e.key === 'ArrowDown' || e.key === 'ArrowLeft') v = cur - (e.shiftKey ? 0.1 : 0.025);
+      else if (e.key === 'Home') v = 0;
+      else if (e.key === 'End') v = 1;
+      pushUndo();
+      applyCtl(el.dataset.ctl, v, 100);
+      showTip(el, `${el.dataset.label || c.label} · ${c.text(clamp(v, 0, 1))}`);
+      clearTimeout(bindControls.tipTimer);
+      bindControls.tipTimer = setTimeout(hideTip, 900);
+    }, true);
+
+    document.addEventListener('dblclick', (e) => {
+      const el = e.target.closest('[data-ctl]');
+      if (!el) return;
+      const c = ctl(el.dataset.ctl);
+      if (!c) return;
+      e.preventDefault();
+      pushUndo();
+      applyCtl(el.dataset.ctl, c.def, 20);
+      toast(`${ctlLabel(el, c)} remis à ${c.text(c.def)}.`, 1800);
+    });
+
+    document.addEventListener('pointerover', (e) => {
+      if (ctlDrag || modDrag || dragCable) return;
+      const el = e.target.closest && e.target.closest('[data-ctl]');
+      if (el) {
+        const c = ctl(el.dataset.ctl);
+        if (c) setInspector(`${ctlLabel(el, c)} : ${c.text(c.get())} — ${c.hint} Glisser, molette ou flèches · double-clic : défaut.`);
+        return;
+      }
+      const jack = e.target.closest && e.target.closest('.jk');
+      if (jack && !patchSel) setInspector(jackHint(jack.dataset.jack));
+    });
+
+    document.addEventListener('focusin', (e) => {
+      const el = e.target.closest && e.target.closest('[data-ctl]');
+      if (!el) return;
+      const c = ctl(el.dataset.ctl);
+      if (c) setInspector(`${ctlLabel(el, c)} : ${c.text(c.get())} — ${c.hint}`);
+    });
+  }
+
+  function bindCanvas() {
+    const rack = els.rack;
+
+    rack.addEventListener('pointerdown', (e) => {
+      if (e.target.closest('[data-ctl]')) return;
+      const jack = e.target.closest('.jk');
+      if (jack && e.button === 0) {
+        e.preventDefault();
+        const [x, y] = clientToWorld(e.clientX, e.clientY);
+        dragCable = { jack: jack.dataset.jack, dir: jack.dataset.dir, pid: e.pointerId, sx: e.clientX, sy: e.clientY, cur: [x, y], moved: false, drop: null };
+        try { rack.setPointerCapture(e.pointerId); } catch (_) { /* ignore */ }
+        return;
+      }
+      const wantsPan = e.button === 1 || (e.button === 0 && ui.tool === 'hand');
+      const onModule = e.target.closest('.mod');
+      if (!wantsPan && e.button === 0 && onModule && !e.target.closest(CONTROL_SEL)) {
+        const head = e.target.closest('.mod-head');
+        if (e.pointerType === 'touch' && !head) return;
+        const id = onModule.dataset.mod;
+        const [x0, y0] = layoutOf(id);
+        modDrag = { id, el: onModule, pid: e.pointerId, sx: e.clientX, sy: e.clientY, x0, y0, moved: false };
+        try { rack.setPointerCapture(e.pointerId); } catch (_) { /* ignore */ }
+        e.preventDefault();
+        return;
+      }
+      if (wantsPan || (e.button === 0 && !onModule && e.pointerType !== 'touch')) {
+        if (e.target.closest('button, input, a')) return;
+        panDrag = { pid: e.pointerId, sx: e.clientX, sy: e.clientY, sl: rack.scrollLeft, st: rack.scrollTop, moved: false };
+        try { rack.setPointerCapture(e.pointerId); } catch (_) { /* ignore */ }
+        e.preventDefault();
+      }
+    });
+
+    rack.addEventListener('pointermove', (e) => {
+      if (dragCable && e.pointerId === dragCable.pid) {
+        if (!dragCable.moved && Math.hypot(e.clientX - dragCable.sx, e.clientY - dragCable.sy) < 5) return;
+        if (!dragCable.moved) {
+          dragCable.moved = true;
+          patchSel = dragCable.jack;
+          updatePatchUi();
+        }
+        dragCable.cur = clientToWorld(e.clientX, e.clientY);
+        const under = document.elementFromPoint(e.clientX, e.clientY);
+        const target = under && under.closest ? under.closest('.jk') : null;
+        const drop = target && target.dataset.jack !== dragCable.jack ? target.dataset.jack : null;
+        if (drop !== dragCable.drop) {
+          for (const j of $$('.jk.drop', els.modules)) j.classList.remove('drop');
+          if (target && drop) target.classList.add('drop');
+          dragCable.drop = drop;
+        }
+        requestCables();
+        return;
+      }
+      if (modDrag && e.pointerId === modDrag.pid) {
+        const z = ui.zoom || 1;
+        const dx = (e.clientX - modDrag.sx) / z;
+        const dy = (e.clientY - modDrag.sy) / z;
+        if (!modDrag.moved && Math.hypot(dx, dy) < 3) return;
+        if (!modDrag.moved) {
+          modDrag.moved = true;
+          pushUndo();
+          modDrag.el.classList.add('dragging');
+        }
+        const x = Math.max(0, Math.round((modDrag.x0 + dx) / 6) * 6);
+        const y = Math.max(0, Math.round((modDrag.y0 + dy) / 6) * 6);
+        if (!state.layout || typeof state.layout !== 'object') state.layout = {};
+        state.layout[modDrag.id] = [x, y];
+        modDrag.el.style.left = `${x}px`;
+        modDrag.el.style.top = `${y}px`;
+        requestCables();
+        return;
+      }
+      if (panDrag && e.pointerId === panDrag.pid) {
+        const dx = e.clientX - panDrag.sx;
+        const dy = e.clientY - panDrag.sy;
+        if (!panDrag.moved && Math.hypot(dx, dy) < 3) return;
+        if (!panDrag.moved) {
+          panDrag.moved = true;
+          rack.classList.add('panning');
+        }
+        rack.scrollLeft = panDrag.sl - dx;
+        rack.scrollTop = panDrag.st - dy;
+      }
+    });
+
+    const endDrag = (e) => {
+      if (dragCable && (!e || e.pointerId === dragCable.pid)) {
+        const d = dragCable;
+        dragCable = null;
+        for (const j of $$('.jk.drop', els.modules)) j.classList.remove('drop');
+        if (d.moved) {
+          patchSel = null;
+          if (e && e.type === 'pointerup' && d.drop) connectJacks(d.jack, d.drop);
+          else updatePatchUi();
+          requestCables();
+        } else if (e && e.type === 'pointerup') {
+          handleJackClick(d.jack);
+        }
+        return;
+      }
+      if (modDrag && (!e || e.pointerId === modDrag.pid)) {
+        const d = modDrag;
+        modDrag = null;
+        d.el.classList.remove('dragging');
+        if (d.moved) {
+          updateWorldSize();
+          storeActiveRack();
+          scheduleSave();
+          requestCables();
+        }
+        return;
+      }
+      if (panDrag && (!e || e.pointerId === panDrag.pid)) {
+        const moved = panDrag.moved;
+        panDrag = null;
+        rack.classList.remove('panning');
+        if (!moved && e && e.type === 'pointerup') clearSelection();
+      }
+    };
+    rack.addEventListener('pointerup', endDrag);
+    rack.addEventListener('pointercancel', endDrag);
+    rack.addEventListener('lostpointercapture', (e) => {
+      if ((dragCable && e.pointerId === dragCable.pid) || (modDrag && e.pointerId === modDrag.pid) || (panDrag && e.pointerId === panDrag.pid)) endDrag(e);
+    });
+
+    rack.addEventListener('wheel', (e) => {
+      if (!(e.ctrlKey || e.metaKey)) return;
+      if (e.target.closest('[data-ctl]')) return;
+      e.preventDefault();
+      const r = rack.getBoundingClientRect();
+      setZoom((ui.zoom || 1) * Math.exp(-e.deltaY * 0.0022), e.clientX - r.left, e.clientY - r.top);
+    }, { passive: false });
+
+    // Boutons internes aux modules
+    els.modules.addEventListener('click', (e) => {
+      const cell = e.target.closest('.sqm-cell');
+      if (cell) {
+        toggleStep(cell.dataset.part, Number(cell.dataset.step));
+        return;
+      }
+      const btn = e.target.closest('button[data-act]');
+      if (!btn) return;
+      const act = btn.dataset.act;
+      if (act === 'run') {
+        togglePlay().catch((err) => onRenderError(err));
+      } else if (act === 'pat') {
+        setEditPattern(btn.dataset.pattern);
+      } else if (act === 'wave') {
+        const id = btn.dataset.part;
+        const w = Number(btn.dataset.wave);
+        if (Math.round(Number(state.parts[id].params.wave) || 0) === w) return;
+        pushUndo();
+        state.parts[id].params.wave = w;
+        updateModules();
+        scheduleRender({ delay: 30 });
+        setInspector(`${PART_MODULE[id]} : forme d’onde ${WAVES[w]}.`);
+      } else if (act === 'mute' || act === 'solo') {
+        partAction(btn.dataset.part, act);
+      }
+    });
+
+    els.modules.addEventListener('wheel', (e) => {
+      const cell = e.target.closest('.sqm-cell');
+      if (!cell || !e.deltaY) return;
+      if (nudgeNote(cell.dataset.part, Number(cell.dataset.step), e.deltaY < 0 ? 1 : -1)) e.preventDefault();
+    }, { passive: false });
+
+    els.modules.addEventListener('contextmenu', (e) => {
+      const mod = e.target.closest('.mod');
+      if (!mod) return;
+      e.preventDefault();
+      const id = mod.dataset.mod;
+      tracePart = tracePart === id ? null : id;
+      updateTraceUi();
+      if (tracePart) {
+        const links = cableModel.filter((c) => c.from.split(':')[0] === id || c.to.split(':')[0] === id).map((c) => describeCable(c)[0]);
+        setInspector(links.length ? `SUIVI ${MODULE_BY_ID[id].title} : ${links.join(' · ')}` : `SUIVI ${MODULE_BY_ID[id].title} : aucun câble.`);
+      } else {
+        setInspector('Suivi désactivé.');
+      }
+    });
+
+    // Câbles : survol, sélection, suppression
+    els.cables.addEventListener('pointerover', (e) => {
+      const g = e.target.closest('.cab');
+      if (!g || dragCable) return;
+      const c = cableModel[Number(g.dataset.cable)];
+      if (!c) return;
+      hoverCable = cableKey(c);
+      const [title, effect] = describeCable(c);
+      setInspector(`CÂBLE ${title} — ${effect}.`);
+      requestCables();
+    });
+    els.cables.addEventListener('pointerout', (e) => {
+      const g = e.target.closest('.cab');
+      if (!g) return;
+      hoverCable = -1;
+      requestCables();
+    });
+    els.cables.addEventListener('pointerdown', (e) => {
+      if (e.target.closest('.cab-hit')) e.stopPropagation();
+    });
+    els.cables.addEventListener('click', (e) => {
+      const g = e.target.closest('.cab');
+      if (!g) return;
+      const c = cableModel[Number(g.dataset.cable)];
+      if (!c) return;
+      e.stopPropagation();
+      const key = cableKey(c);
+      selectCable(selCable === key ? null : key);
+    });
+    els.cables.addEventListener('contextmenu', (e) => {
+      const g = e.target.closest('.cab');
+      if (!g) return;
+      const c = cableModel[Number(g.dataset.cable)];
+      if (!c) return;
+      e.preventDefault();
+      e.stopPropagation();
+      selCable = cableKey(c);
+      removeSelectedCable();
+    });
+    els.cablePop.addEventListener('pointerdown', (e) => e.stopPropagation());
+    els.cablePop.addEventListener('click', (e) => {
+      if (e.target.closest('[data-cab-del]')) removeSelectedCable();
+    });
+
+    // Outils flottants
+    for (const b of $$('[data-tool]')) b.addEventListener('click', () => setTool(b.dataset.tool));
+    for (const b of $$('[data-zoom]')) {
+      b.addEventListener('click', () => {
+        const k = b.dataset.zoom;
+        if (k === 'in') setZoom((ui.zoom || 1) * 1.2);
+        else if (k === 'out') setZoom((ui.zoom || 1) / 1.2);
+        else if (k === 'reset') setZoom(1);
+        else if (k === 'fit') fitZoom(false);
+      });
+    }
+    els.layoutReset.addEventListener('click', () => {
+      pushUndo();
+      state.layout = {};
+      positionModules();
+      storeActiveRack();
+      scheduleSave();
+      requestCables();
+      toast('Modules rangés à leur place d’origine.', 2000);
+    });
+  }
+
+  function clearSelection() {
+    let changed = false;
+    if (patchSel) { patchSel = null; changed = true; }
+    if (selCable) { selCable = null; changed = true; }
+    if (tracePart) { tracePart = null; updateTraceUi(); changed = true; }
+    if (changed) {
+      updatePatchUi();
+      renderCableList();
+      requestCables();
+    }
+  }
+
+  function bindDock() {
+    for (const t of $$('.dock-tab', els.dock)) {
+      t.addEventListener('click', () => {
+        if (ui.dockTab === t.dataset.tab && ui.dockOpen) return;
+        openDock(t.dataset.tab);
+      });
+    }
+    els.dockToggle.addEventListener('click', () => {
+      ui.dockOpen = !ui.dockOpen;
+      applyDock();
+      saveUiPrefs();
+    });
+    for (const b of $$('.rail-btn')) {
+      b.addEventListener('click', () => {
+        const v = b.dataset.view;
+        if (v === 'rack') {
+          ui.dockOpen = !ui.dockOpen;
+        } else if (ui.dockOpen && ui.dockTab === v) {
+          ui.dockOpen = false;
+        } else {
+          ui.dockTab = v;
+          ui.dockOpen = true;
+        }
+        applyDock();
+        saveUiPrefs();
+      });
+    }
+    els.dockGrip.addEventListener('pointerdown', (e) => {
+      if (isNarrow()) return;
+      dockDrag = { pid: e.pointerId, sy: e.clientY, h0: els.dock.getBoundingClientRect().height };
+      try { els.dockGrip.setPointerCapture(e.pointerId); } catch (_) { /* ignore */ }
+      e.preventDefault();
+    });
+    els.dockGrip.addEventListener('pointermove', (e) => {
+      if (!dockDrag || e.pointerId !== dockDrag.pid) return;
+      const max = Math.max(180, window.innerHeight - 300);
+      ui.dockH = Math.round(clamp(dockDrag.h0 + (dockDrag.sy - e.clientY), 150, max));
+      els.dock.style.setProperty('--dock-h', `${ui.dockH}px`);
+    });
+    const endDock = () => {
+      if (!dockDrag) return;
+      dockDrag = null;
+      saveUiPrefs();
+    };
+    els.dockGrip.addEventListener('pointerup', endDock);
+    els.dockGrip.addEventListener('pointercancel', endDock);
+
+    // Séquenceur
+    els.patToggle.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-pattern]');
+      if (btn) setEditPattern(btn.dataset.pattern);
+    });
+    els.seqInner.addEventListener('click', (e) => {
+      const act = e.target.closest('button[data-act]');
+      if (act) {
+        partAction(act.dataset.part, act.dataset.act);
+        return;
+      }
+      const cell = e.target.closest('.sq-cell');
+      if (cell) toggleStep(cell.dataset.part, Number(cell.dataset.step));
+    });
+    els.seqInner.addEventListener('wheel', (e) => {
+      const cell = e.target.closest('.sq-cell');
+      if (!cell || !e.deltaY) return;
+      if (nudgeNote(cell.dataset.part, Number(cell.dataset.step), e.deltaY < 0 ? 1 : -1)) e.preventDefault();
+    }, { passive: false });
+    els.seqInner.addEventListener('keydown', (e) => {
+      if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
+      const cell = e.target.closest('.sq-cell');
+      if (!cell) return;
+      const id = cell.dataset.part;
+      const idx = Number(cell.dataset.step);
+      if (nudgeNote(id, idx, (e.key === 'ArrowUp' ? 1 : -1) * (e.shiftKey ? 12 : 1))) {
+        e.preventDefault();
+        e.stopPropagation();
+        const next = els.seqInner.querySelector(`.sq-cell[data-part="${id}"][data-step="${idx}"]`);
+        if (next) next.focus({ preventScroll: true });
+      }
+    });
+    els.keys.addEventListener('click', (e) => {
+      const key = e.target.closest('.key');
+      if (!key) return;
+      const midi = Number(key.dataset.midi);
+      if (!Number.isFinite(midi)) return;
+      key.classList.add('hit');
+      setTimeout(() => key.classList.remove('hit'), 160);
+      const partId = selectedStep && selectedStep.part;
+      const st = partId ? state.parts[partId] : null;
+      const cell = st && selectedStep ? patternSteps(st)[selectedStep.step] : null;
+      if (cell && cell.on && (partId === 'bass' || partId === 'lead')) {
+        pushUndo();
+        cell.note = clamp(midi - st.root, -24, 36);
+        auditionNote(midi, partId);
+        setInspector(`${PART_MODULE[partId]} · pas ${selectedStep.step + 1} réglé sur ${noteName(midi)}.`);
+        syncUi();
+        scheduleRender({ delay: 70 });
+      } else {
+        auditionNote(midi, partId || 'lead');
+        setInspector(`Écoute ${noteName(midi)} · cliquez un pas BASS ou LEAD actif pour écrire cette note.`);
+      }
+    });
+
+    // Arrangeur
+    els.arrangeGrid.addEventListener('click', (e) => {
+      const act = e.target.closest('button[data-act]');
+      if (act) {
+        partAction(act.dataset.part, act.dataset.act);
+        return;
+      }
+      const fadeBtn = e.target.closest('.fade-btn');
+      if (fadeBtn) {
+        const bar = Number(fadeBtn.dataset.fade);
+        if (!Number.isInteger(bar) || bar < 0 || bar >= state.bars) return;
+        pushUndo();
+        state.fades[bar] = state.fades[bar] ? 0 : 1;
+        setInspector(`Fondu mesure ${bar + 1} : ${state.fades[bar] ? 'activé' : 'coupé'}.`);
+        syncUi();
+        scheduleRender({ delay: 40 });
+        return;
+      }
+      const clip = e.target.closest('.clip[data-part]');
+      if (!clip) return;
+      const id = clip.dataset.part;
+      const bar = Number(clip.dataset.bar);
+      const st = state.parts[id];
+      if (!st) return;
+      pushUndo();
+      if (!st.active) activatePart(id);
+      if (!Array.isArray(state.arrange[id])) state.arrange[id] = Array(state.bars).fill(1);
+      const row = state.arrange[id];
+      const cur = clamp(Math.round(Number(row[bar] ?? 1)), 0, 2);
+      row[bar] = cur === 1 ? 2 : (cur === 2 ? 0 : 1);
+      syncUi();
+      scheduleRender({ delay: 50 });
+    });
+    els.arrangeGrid.addEventListener('pointerdown', (e) => {
+      const pt = e.target.closest('.auto-pt');
+      if (!pt) return;
+      e.preventDefault();
+      const box = pt.closest('.ar-auto');
+      autoDrag = { pt, box, i: Number(pt.dataset.auto), pid: e.pointerId, pushed: false };
+      try { pt.setPointerCapture(e.pointerId); } catch (_) { /* ignore */ }
+      pt.classList.add('dragging');
+    });
+    els.arrangeGrid.addEventListener('pointermove', (e) => {
+      if (!autoDrag || e.pointerId !== autoDrag.pid) return;
+      const r = autoDrag.box.getBoundingClientRect();
+      const v = clamp(1 - (e.clientY - r.top - 6) / Math.max(1, r.height - 12), 0, 1);
+      if (!autoDrag.pushed) {
+        pushUndo();
+        autoDrag.pushed = true;
+      }
+      state.automation[autoDrag.i] = Math.round(v * 100) / 100;
+      paintAuto();
+      showTip(autoDrag.pt, `Filtre · mesure ${autoDrag.i + 1} · ${Math.round(v * 100)}`);
+      scheduleRender({ delay: 140 });
+    });
+    const endAuto = () => {
+      if (!autoDrag) return;
+      autoDrag.pt.classList.remove('dragging');
+      const pushed = autoDrag.pushed;
+      autoDrag = null;
+      hideTip();
+      if (pushed) scheduleRender({ delay: 0 });
+    };
+    els.arrangeGrid.addEventListener('pointerup', endAuto);
+    els.arrangeGrid.addEventListener('pointercancel', endAuto);
+    els.arrangeGrid.addEventListener('keydown', (e) => {
+      const pt = e.target.closest('.auto-pt');
+      if (!pt || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown')) return;
+      e.preventDefault();
+      e.stopPropagation();
+      const i = Number(pt.dataset.auto);
+      pushUndo();
+      state.automation[i] = clamp(Math.round((Number(state.automation[i]) + (e.key === 'ArrowUp' ? 0.05 : -0.05)) * 100) / 100, 0, 1);
+      paintAuto();
+      scheduleRender({ delay: 120 });
+    });
+
+    // Mixeur
+    els.mixList.addEventListener('click', (e) => {
+      const act = e.target.closest('button[data-act]');
+      if (act) partAction(act.dataset.part, act.dataset.act);
+    });
+
+    // Câbles
+    els.cableList.addEventListener('click', (e) => {
+      const del = e.target.closest('[data-del]');
+      if (del) {
+        removeCableAt(Number(del.dataset.del));
+        return;
+      }
+      const row = e.target.closest('.cable-row');
+      if (row) selectCable(selCable === row.dataset.key ? null : row.dataset.key);
+    });
+    els.cableList.addEventListener('pointerover', (e) => {
+      const row = e.target.closest('.cable-row');
+      if (!row) return;
+      hoverCable = row.dataset.key;
+      requestCables();
+    });
+    els.cableList.addEventListener('pointerleave', () => {
+      hoverCable = -1;
+      requestCables();
+    });
+
+    // Projet
+    els.projectExport.addEventListener('click', exportProject);
+    els.projectImport.addEventListener('click', () => els.projectFile.click());
+    els.projectFile.addEventListener('change', async () => {
+      const file = els.projectFile.files && els.projectFile.files[0];
+      els.projectFile.value = '';
+      if (!file) return;
+      try {
+        const data = JSON.parse(await file.text());
+        applySessionData(data);
+        toast('Session importée : ' + file.name, 3200);
+      } catch (err) {
+        console.error(err);
+        toast('Import impossible : ' + (err.message || 'fichier invalide'), 3600);
+      }
+    });
+  }
+
+  function exportWavUi() {
+    if (els.recBtn) els.recBtn.classList.add('busy');
+    return exportWav().finally(() => { if (els.recBtn) els.recBtn.classList.remove('busy'); });
+  }
+
   function bindEvents() {
+    bindControls();
+    bindCanvas();
+    bindDock();
+
     els.playBtn.addEventListener('click', () => { togglePlay().catch((err) => onRenderError(err)); });
     els.stopBtn.addEventListener('click', stopPlayback);
-
-    els.bpmDown.addEventListener('click', () => setBpmValue(state.bpm - 1));
-    els.bpmUp.addEventListener('click', () => setBpmValue(state.bpm + 1));
+    els.recBtn.addEventListener('click', () => { exportWavUi(); });
     els.bpmInput.addEventListener('change', () => setBpmValue(els.bpmInput.value, { fromInput: true }));
     els.bpmInput.addEventListener('keydown', (e) => {
       if (e.key === 'Enter') { e.preventDefault(); els.bpmInput.blur(); }
     });
+    els.themeBtn.addEventListener('click', toggleTheme);
 
-    els.randomBtn.addEventListener('click', () => randomizeStyle(state.styleId));
+    document.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-act^="export-"]');
+      if (!b || b.disabled) return;
+      if (b.dataset.act === 'export-wav') exportWavUi();
+      else if (b.dataset.act === 'export-stems') exportStems();
+      else if (b.dataset.act === 'export-midi') exportMidi();
+    });
+
+    els.styleChips.addEventListener('click', (e) => {
+      const btn = e.target.closest('.chip');
+      if (btn) pickStyle(btn.dataset.style);
+    });
+    els.styleChips.addEventListener('dblclick', (e) => {
+      const btn = e.target.closest('.chip');
+      if (!btn) return;
+      pickStyle(btn.dataset.style);
+      randomizeStyle(resolvePickStyle());
+    });
+    els.randomBtn.addEventListener('click', () => randomizeStyle(resolvePickStyle()));
     els.variationBtn.addEventListener('click', doVariation);
     els.knobsBtn.addEventListener('click', doKnobs);
     els.undo.addEventListener('click', undoAction);
-    els.exportBtn.addEventListener('click', () => { exportWav(); });
-    if (els.exportMix) els.exportMix.addEventListener('click', () => { exportWav(); });
-    if (els.exportStemsBtn) els.exportStemsBtn.addEventListener('click', () => { exportStems(); });
-    if (els.exportMidiBtn) els.exportMidiBtn.addEventListener('click', () => { exportMidi(); });
+    els.clearBtn.addEventListener('click', clearRack);
+    els.partChips.addEventListener('click', (e) => {
+      const btn = e.target.closest('.pchip');
+      if (btn) partAction(btn.dataset.part, 'toggle');
+    });
 
-    if (els.rackTabs) {
-      els.rackTabs.addEventListener('click', (e) => {
-        const btn = e.target.closest('.rack-tab');
-        if (btn) switchRack(Number(btn.dataset.rack));
-      });
-    }
-    els.modules.addEventListener('click', (e) => {
-      const jack = e.target.closest('.jack');
-      if (jack) handleJackClick(jack);
-    });
-    els.modules.addEventListener('contextmenu', (e) => {
-      const card = e.target.closest('.module');
-      if (!card) return;
-      e.preventDefault();
-      const id = card.dataset.part;
-      tracePart = tracePart === id ? null : id;
-      updateTraceUi();
-      if (tracePart) {
-        const idx = PART_INDEX[id];
-        const links = state.cables
-          .filter(([a, b]) => a === idx || b === idx)
-          .map(([a, b]) => `${PART_NAMES[a]}→${PART_NAMES[b]}`);
-        setInspector(links.length ? `SUIVI ${PART_NAMES[idx]} : ${links.join(' · ')}` : `SUIVI ${PART_NAMES[idx]} : AUCUN CÂBLE.`);
-        toast(links.length ? `Liens ${PART_NAMES[idx]} : ${links.join(', ')}.` : `${PART_NAMES[idx]} n’a aucun câble.`, 2200);
-      } else {
-        setInspector('SUIVI DÉSACTIVÉ.');
-      }
-    });
-    const hintFrom = (target) => {
-      if (!target || !target.closest) return '';
-      const jack = target.closest('.jack');
-      if (jack) return jack.dataset.hint || '';
-      const knob = target.closest('.knob');
-      if (knob) return knob.dataset.hint || '';
-      const card = target.closest('.module');
-      return card ? (card.dataset.hint || '') : '';
-    };
-    const showHint = (e) => {
-      const hint = hintFrom(e.target);
-      if (hint) setInspector(hint);
-    };
-    els.modules.addEventListener('pointerover', showHint);
-    els.modules.addEventListener('focusin', showHint);
-    els.rack.addEventListener('click', (e) => {
-      if (e.target.closest('.jack')) return;
-      if (!patchSel && !tracePart) return;
-      patchSel = null;
-      tracePart = null;
-      updatePatchUi();
-      updateTraceUi();
-    });
-    if (els.cableList) {
-      els.cableList.addEventListener('click', (e) => {
-        const btn = e.target.closest('.cable-del');
-        if (btn) {
-          removeCableAt(Number(btn.dataset.cable));
-          return;
-        }
-        const row = e.target.closest('.cable-row');
-        if (row && row.dataset.from) {
-          tracePart = tracePart === row.dataset.from ? null : row.dataset.from;
-          updateTraceUi();
-          setInspector(tracePart ? (row.dataset.hint || '') : 'SUIVI DÉSACTIVÉ.');
-        }
-      });
-      els.cableList.addEventListener('pointerover', (e) => {
-        const row = e.target.closest('.cable-row');
-        if (!row) return;
-        const i = Number(row.dataset.cable);
-        if (!Number.isInteger(i)) return;
-        hoverCable = i;
-        if (row.dataset.hint) setInspector(row.dataset.hint);
-        requestAnimationFrame(drawCables);
-      });
-      els.cableList.addEventListener('pointerout', (e) => {
-        const row = e.target.closest('.cable-row');
-        if (!row) return;
-        if (row.contains(e.relatedTarget)) return;
-        hoverCable = -1;
-        requestAnimationFrame(drawCables);
-      });
-      els.cableList.addEventListener('mouseleave', () => {
-        hoverCable = -1;
-        requestAnimationFrame(drawCables);
-      });
-    }
-    if (els.projectExport) els.projectExport.addEventListener('click', exportProject);
-    if (els.projectImport && els.projectFile) {
-      els.projectImport.addEventListener('click', () => els.projectFile.click());
-      els.projectFile.addEventListener('change', async () => {
-        const file = els.projectFile.files && els.projectFile.files[0];
-        els.projectFile.value = '';
-        if (!file) return;
-        try {
-          const data = JSON.parse(await file.text());
-          applySessionData(data);
-          toast('Session importée : ' + file.name, 3200);
-        } catch (err) {
-          console.error(err);
-          toast('Import impossible : ' + (err.message || 'fichier invalide'), 3600);
-        }
-      });
-    }
-    if (els.keys) {
-      els.keys.addEventListener('click', (e) => {
-        const key = e.target.closest('.key');
-        if (!key) return;
-        const midi = Number(key.dataset.midi);
-        if (!Number.isFinite(midi)) return;
-        const partId = selectedStep && selectedStep.part;
-        const st = partId ? state.parts[partId] : null;
-        const cell = st && selectedStep ? patternSteps(st)[selectedStep.step] : null;
-        if (cell && cell.on && (partId === 'bass' || partId === 'lead')) {
-          pushUndo();
-          cell.note = clamp(midi - st.root, -24, 36);
-          auditionNote(midi, partId);
-          setInspector(`${partLabel(partId)} · pas ${pad2(selectedStep.step + 1)} réglé sur ${noteName(midi)}.`);
-          syncUi();
-          scheduleRender({ restart: false, delay: 70 });
-        } else {
-          auditionNote(midi, partId || 'lead');
-          setInspector(`ÉCOUTE ${noteName(midi)} · cliquez un pas BASS ou LEAD pour écrire cette note.`);
-        }
-      });
-    }
-    if (els.patToggle) {
-      els.patToggle.addEventListener('click', (e) => {
-        const btn = e.target.closest('.pat-btn');
-        if (!btn) return;
-        const next = btn.dataset.pattern === 'B' ? 'B' : 'A';
-        if (next === editPattern) return;
-        editPattern = next;
-        renderSequencer();
-        toast(next === 'B' ? 'Motif B affiché : modifiez la variante.' : 'Motif A affiché : modifiez le motif principal.');
-      });
-    }
-    if (els.arrangeGrid) {
-      els.arrangeGrid.addEventListener('click', (e) => {
-        const fadeBtn = e.target.closest('.fade-btn');
-        if (fadeBtn) {
-          const bar = Number(fadeBtn.dataset.fade);
-          if (!Number.isInteger(bar) || bar < 0 || bar >= state.bars) return;
-          pushUndo();
-          if (!Array.isArray(state.fades)) state.fades = Array(state.bars).fill(0);
-          state.fades[bar] = state.fades[bar] ? 0 : 1;
-          setInspector(`FONDU MESURE ${pad2(bar + 1)} : ${state.fades[bar] ? 'ACTIVÉ' : 'COUPÉ'}.`);
-          syncUi();
-          scheduleRender({ restart: false, delay: 40 });
-          return;
-        }
-        const btn = e.target.closest('.clip[data-part]');
-        if (!btn) return;
-        const id = btn.dataset.part;
-        const bar = Number(btn.dataset.bar);
-        const st = state.parts[id];
-        if (!st) return;
-        if (!st.active) { toast(`${partLabel(id)} est hors circuit : réactivez-le dans PARTIES.`, 2600); return; }
-        if (!Array.isArray(state.arrange[id])) state.arrange[id] = Array(state.bars).fill(1);
-        const row = state.arrange[id];
-        const cur = clamp(Math.round(Number(row[bar] ?? 1)), 0, 2);
-        pushUndo();
-        row[bar] = cur === 1 ? 2 : (cur === 2 ? 0 : 1);
-        syncUi();
-        scheduleRender({ restart: false, delay: 50 });
-      });
-      let autoTouched = false;
-      els.arrangeGrid.addEventListener('input', (e) => {
-        const input = e.target.closest('input[data-auto]');
-        if (!input) return;
-        const idx = Number(input.dataset.auto);
-        if (!Number.isInteger(idx) || idx < 0 || idx >= state.bars) return;
-        const val = clamp(Math.round(Number(input.value) || 0), 0, 100);
-        if (!autoTouched) { pushUndo(); autoTouched = true; }
-        state.automation[idx] = val / 100;
-        const out = input.parentElement && input.parentElement.querySelector('output');
-        if (out) out.textContent = pad2(val);
-        scheduleRender({ restart: false, delay: 140 });
-      });
-      els.arrangeGrid.addEventListener('change', (e) => {
-        if (!e.target.closest('input[data-auto]')) return;
-        autoTouched = false;
-        scheduleRender({ restart: false, delay: 20 });
-      });
-    }
-
-    els.partList.addEventListener('click', (e) => {
-      const btn = e.target.closest('button[data-act]');
-      if (!btn) return;
-      const id = btn.dataset.part;
-      const act = btn.dataset.act;
-      const st = state.parts[id];
-      if (!st) return;
-      if (act === 'reroll') {
-        if (st.locked) { toast(`${partLabel(id)} est verrouillé : déverrouillez-le (L).`, 2400); return; }
-        rerollPartUi(id);
+    els.rackTabs.addEventListener('click', (e) => {
+      const x = e.target.closest('[data-close]');
+      if (x) {
+        closeRack(Number(x.dataset.close));
         return;
       }
-      pushUndo();
-      if (act === 'lock') {
-        st.locked = !st.locked;
-        setInspector(`${partLabel(id)} : ${st.locked ? 'VERROUILLÉ — ALÉATOIRE, VARIATION ET RELANCE LE PROTÈGENT' : 'DÉVERROUILLÉ'}.`);
-        toast(st.locked ? `${partLabel(id)} verrouillé.` : `${partLabel(id)} déverrouillé.`, 2000);
-      } else if (act === 'toggle') {
-        st.active = !st.active;
-        if (st.active) {
-          ensureArrangementActive(id);
-          if (id === 'pad') {
-            for (const arr of [st.steps, st.stepsB]) {
-              if (!arr) continue;
-              if (!arr.some((x) => x.on && Array.isArray(x.chord) && x.chord.length)) {
-                const idx = arr === st.stepsB ? 8 : 0;
-                arr[idx].on = true;
-                arr[idx].chord = defaultPadChord(idx);
-              }
-            }
-          }
-        }
-      } else if (act === 'mute') {
-        st.muted = !st.muted;
-        if (st.muted) st.solo = false;
-      } else if (act === 'solo') {
-        st.solo = !st.solo;
-        if (st.solo) st.muted = false;
-      }
-      syncUi();
-      scheduleRender({ restart: false, delay: 40 });
+      const tab = e.target.closest('[data-rack]');
+      if (tab) switchRack(Number(tab.dataset.rack));
     });
-
-    els.seqInner.addEventListener('click', (e) => {
-      const btn = e.target.closest('.step');
-      if (!btn) return;
-      const id = btn.dataset.part;
-      const idx = Number(btn.dataset.step);
-      const st = state.parts[id];
-      const steps = st && patternSteps(st);
-      const cell = steps && steps[idx];
-      if (!cell) return;
-      pushUndo();
-      if (id === 'pad') {
-        if (cell.on) {
-          cell.on = false;
-        } else {
-          cell.on = true;
-          if (!Array.isArray(cell.chord) || !cell.chord.length) cell.chord = defaultPadChord(idx);
-        }
-      } else {
-        cell.on = !cell.on;
-        if (cell.on) {
-          if (!Number.isFinite(cell.note)) cell.note = 0;
-          if (id === 'hat') { cell.open = false; cell.accent = false; }
-        }
-      }
-      if (id === 'bass' || id === 'lead') {
-        if (cell.on) selectedStep = { part: id, step: idx };
-        else if (selectedStep && selectedStep.part === id && selectedStep.step === idx) selectedStep = null;
-      }
-      if (!st.active) {
-        st.active = true;
-        ensureArrangementActive(id);
-      }
-      syncUi();
-      scheduleRender({ restart: false, delay: 50 });
+    els.rackAdd.addEventListener('click', addRack);
+    els.toastAct.addEventListener('click', () => {
+      const fn = toastAction;
+      toastAction = null;
+      els.toast.classList.remove('show');
+      if (fn) fn();
     });
-
-    els.seqInner.addEventListener('wheel', (e) => {
-      const btn = e.target.closest('.step');
-      if (!btn) return;
-      const id = btn.dataset.part;
-      if (id !== 'bass' && id !== 'lead') return;
-      const idx = Number(btn.dataset.step);
-      const st = state.parts[id];
-      const steps = st && patternSteps(st);
-      const cell = steps && steps[idx];
-      if (!cell || !cell.on) return;
-      e.preventDefault();
-      pushUndo();
-      cell.note = clamp(cell.note + (e.deltaY < 0 ? 1 : -1), -12, 24);
-      syncUi();
-      scheduleRender({ restart: false, delay: 90 });
-    }, { passive: false });
-
-    els.seqInner.addEventListener('keydown', (e) => {
-      if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
-      const btn = e.target.closest('.step');
-      if (!btn) return;
-      const id = btn.dataset.part;
-      if (id !== 'bass' && id !== 'lead') return;
-      const idx = Number(btn.dataset.step);
-      const st = state.parts[id];
-      const steps = st && patternSteps(st);
-      const cell = steps && steps[idx];
-      if (!cell || !cell.on) return;
-      e.preventDefault();
-      e.stopPropagation();
-      pushUndo();
-      const delta = (e.key === 'ArrowUp' ? 1 : -1) * (e.shiftKey ? 12 : 1);
-      cell.note = clamp(cell.note + delta, -12, 24);
-      syncUi();
-      const nextBtn = els.seqInner.querySelector('.step[data-part="' + id + '"][data-step="' + idx + '"]');
-      if (nextBtn) nextBtn.focus({ preventScroll: true });
-      scheduleRender({ restart: false, delay: 80 });
-    });
-
-    const fxTouched = new Set();
-    for (const key of ['drive', 'delay', 'space', 'master']) {
-      const input = $('#fx-' + key);
-      if (!input) continue;
-      input.addEventListener('input', () => {
-        const pct = clamp(Number(input.value) || 0, 0, 100);
-        if (!fxTouched.has(key)) { pushUndo(); fxTouched.add(key); }
-        state.fx[key] = pct / 100;
-        input.style.setProperty('--fill', pct + '%');
-        const out = $('#fx-' + key + '-out');
-        if (out) out.textContent = pad2(pct);
-        scheduleRender({ restart: false, delay: 140 });
-      });
-      input.addEventListener('change', () => {
-        fxTouched.delete(key);
-        scheduleRender({ restart: false, delay: 20 });
-      });
-    }
-
-    const mixTouched = new Set();
-    if (els.mixList) {
-      els.mixList.addEventListener('input', (e) => {
-        const input = e.target.closest('input[data-mix]');
-        if (!input) return;
-        const id = input.dataset.part;
-        const key = input.dataset.mix;
-        const st = state.parts[id];
-        if (!st) return;
-        const raw = Number(input.value) || 0;
-        const tk = key + ':' + id;
-        if (!mixTouched.has(tk)) { pushUndo(); mixTouched.add(tk); }
-        const out = input.parentElement && input.parentElement.querySelector('output');
-        if (key === 'gain') {
-          st.gain = clamp(raw / 100, 0, 1.5);
-          input.style.setProperty('--fill', ((raw / 1.5) || 0).toFixed(1) + '%');
-          if (out) out.textContent = String(Math.round(raw));
-        } else {
-          st.pan = clamp(raw / 100, -1, 1);
-          input.style.setProperty('--fill', (((raw + 100) / 2) || 0).toFixed(1) + '%');
-          if (out) out.textContent = raw === 0 ? 'C' : (raw < 0 ? 'L' + Math.abs(raw) : 'R' + raw);
-        }
-        setInspector(`${partLabel(id)} · ${key === 'gain' ? 'VOLUME' : 'PANORAMIQUE'} : ${out ? out.textContent : raw}.`);
-        scheduleRender({ restart: false, delay: 120 });
-      });
-      els.mixList.addEventListener('change', (e) => {
-        const input = e.target.closest('input[data-mix]');
-        if (!input) return;
-        mixTouched.delete(input.dataset.mix + ':' + input.dataset.part);
-        scheduleRender({ restart: false, delay: 20 });
-      });
-    }
 
     window.addEventListener('beforeunload', saveSession);
 
@@ -3245,7 +4611,7 @@
       }
       if (mod && key === 's') {
         e.preventDefault();
-        if (!e.repeat) exportWav();
+        if (!e.repeat) exportWavUi();
         return;
       }
       if (mod && key === 'z' && !e.shiftKey) {
@@ -3253,21 +4619,31 @@
         if (!e.repeat) undoAction();
         return;
       }
+      if (e.key === 'Escape') {
+        clearSelection();
+        return;
+      }
+      if ((e.key === 'Delete' || e.key === 'Backspace') && selCable) {
+        e.preventDefault();
+        removeSelectedCable();
+        return;
+      }
       if (mod || e.altKey || e.repeat) return;
-      if (key === 'r') { e.preventDefault(); randomizeStyle(state.styleId); }
+      if (key === 'r') { e.preventDefault(); randomizeStyle(resolvePickStyle()); }
       else if (key === 'v') { e.preventDefault(); doVariation(); }
       else if (key === 'k') { e.preventDefault(); doKnobs(); }
       else if (key === 'z') { e.preventDefault(); undoAction(); }
+      else if (key === '+' || key === '=') { e.preventDefault(); setZoom((ui.zoom || 1) * 1.2); }
+      else if (key === '-') { e.preventDefault(); setZoom((ui.zoom || 1) / 1.2); }
+      else if (key === '0') { e.preventDefault(); fitZoom(false); }
     });
 
-    window.addEventListener('resize', () => requestAnimationFrame(drawCables));
     if ('ResizeObserver' in window) {
-      const ro = new ResizeObserver(() => requestAnimationFrame(drawCables));
-      ro.observe(els.rack);
+      const ro = new ResizeObserver(() => requestCables());
       ro.observe(els.modules);
     }
     if (document.fonts && document.fonts.ready) {
-      document.fonts.ready.then(() => drawCables()).catch(() => {});
+      document.fonts.ready.then(() => requestCables()).catch(() => {});
     }
   }
 
@@ -3276,13 +4652,13 @@
   // -------------------------------------------------------------------------
 
   async function init() {
+    loadUiPrefs();
+    applyTheme();
     buildStyleChips();
-    buildModules();
     buildKeyboard();
-    bindEvents();
     let restored = false;
     try {
-      const raw = localStorage.getItem(STORAGE_KEY);
+      const raw = localStorage.getItem(STORAGE_KEY) || localStorage.getItem('modulawrecked-session-v2');
       if (raw) restored = installSessionData(JSON.parse(raw));
     } catch (_) {
       restored = false;
@@ -3290,17 +4666,31 @@
     if (!restored) {
       activeRack = 0;
       rackSlots.fill(null);
-      generateTrack('techno', newSeed(), { keepLocked: false });
+      state.exclude = [];
+      state.layout = {};
+      generateTrack(ui.pickStyle && ui.pickStyle !== 'any' ? ui.pickStyle : (ui.pickStyle === 'any' ? resolvePickStyle() : 'techno'), newSeed(), { keepLocked: false });
     }
+    if (!ui.pickStyle) ui.pickStyle = state.styleId;
+    buildRack();
+    bindEvents();
+    setTool('select');
     racksReady = true;
     storeActiveRack();
+    applyDock();
     syncUi();
     syncTransport();
     updateUndoButton();
     setStatus('PRÊT');
-    if (restored) setInspector('SESSION RESTAURÉE · 4 RACKS EN ONGLETS · EXPORT / IMPORT JSON DANS PROJET');
+    if (!ui.zoom) fitZoom(true);
+    else applyZoom();
+    requestAnimationFrame(() => drawCables());
+    if (restored) setInspector('Session restaurée. Choisissez un style puis Aléatoire, ou continuez où vous en étiez.');
     try {
-      if (window.ModulaEngine) await window.ModulaEngine.warm();
+      if (window.ModulaEngine) {
+        await window.ModulaEngine.warm();
+        const mode = window.ModulaEngine.mode();
+        if (els.engineTag) els.engineTag.textContent = mode === 'api' ? 'RUST · LOCAL' : 'RUST · WASM';
+      }
       await performRender();
     } catch (err) {
       onRenderError(err);
@@ -3318,6 +4708,8 @@
     buildZipStore,
     buildMidi: mwMidi,
     addOrRemoveCable,
+    connectJacks,
+    computeCables: () => computeCables().map((c) => ({ from: c.from, to: c.to, kind: c.kind })),
     isPlaying: () => wantPlay && player.playing && !!player.ctx && player.ctx.state === 'running',
     getPlaybackInfo: () => ({
       wantPlay,
@@ -3337,10 +4729,12 @@
     getEngineMode: () => (window.ModulaEngine ? window.ModulaEngine.mode() : null),
     getPattern: () => editPattern,
     getPatchSel: () => patchSel,
-    setPattern: (p) => { editPattern = p === 'B' ? 'B' : 'A'; renderSequencer(); },
+    setPattern: (p) => setEditPattern(p),
     getRacks: () => rackSlots,
     getActiveRack: () => activeRack,
     switchRack,
+    addRack,
+    closeRack,
     buildSessionPayload,
     exportProject,
     applySessionData,
@@ -3348,6 +4742,12 @@
     getTrace: () => tracePart,
     getSelectedStep: () => selectedStep,
     getInspector: () => (els.inspectorText ? els.inspectorText.textContent : ''),
+    getUi: () => ({ ...ui }),
+    setZoom,
+    fitZoom,
+    selectCable,
+    removeSelectedCable,
+    getSelectedCable: () => selCable,
   };
 
   init().catch((err) => {
