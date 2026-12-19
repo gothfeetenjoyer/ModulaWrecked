@@ -5,20 +5,20 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>ModulaWrecked — rack modulaire aléatoire, open source et gratuit</title>
   <meta name="description" content="ModulaWrecked : alternative open source et gratuite à Modu Rand. Choisissez un style, appuyez sur Aléatoire : un rack modulaire câblé arrive et joue. Séquenceurs, câbles actifs, arrangeur, mixeur, stems WAV 24 bits et MIDI.">
-  <meta name="theme-color" content="#f3f3f1">
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23ff5b1f'/%3E%3Cpath d='M16 44c0-22 32-6 32-26' fill='none' stroke='%23fff' stroke-width='6' stroke-linecap='round'/%3E%3Ccircle cx='16' cy='44' r='6' fill='%23fff'/%3E%3Ccircle cx='48' cy='18' r='6' fill='%23fff'/%3E%3C/svg%3E">
+  <meta name="theme-color" content="#d9d6cb">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' fill='%231d1c19'/%3E%3Crect x='6' y='6' width='52' height='52' fill='none' stroke='%23d9d6cb' stroke-width='2'/%3E%3Cpath d='M17 45c0-24 30-8 30-27' fill='none' stroke='%23e5372a' stroke-width='5'/%3E%3Crect x='12' y='40' width='10' height='10' fill='%23d9d6cb'/%3E%3Crect x='42' y='13' width='10' height='10' fill='%23d9d6cb'/%3E%3C/svg%3E">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&family=Tektur:wght@500;700;800&display=swap">
   <script>
     try {
       var mwPrefs = JSON.parse(localStorage.getItem('modulawrecked-ui') || '{}');
       if (mwPrefs.theme === 'dark') document.documentElement.setAttribute('data-theme', 'dark');
     } catch (e) { /* préférences indisponibles */ }
   </script>
-  <link rel="stylesheet" href="style.css?v=200">
-  <script src="engine.js?v=200" defer></script>
-  <script src="app.js?v=200" defer></script>
+  <link rel="stylesheet" href="style.css?v=300">
+  <script src="engine.js?v=300" defer></script>
+  <script src="app.js?v=300" defer></script>
 </head>
 <body>
   <svg class="sprite" aria-hidden="true" focusable="false">
@@ -58,9 +58,10 @@
   <div class="app" id="app">
     <header class="topbar">
       <a class="brand" href="https://github.com/gothfeetenjoyer/ModulaWrecked" target="_blank" rel="noopener" title="ModulaWrecked — code source sur GitHub">
-        <span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M6 17c0-9 12-3 12-10"/><circle cx="6" cy="17" r="2.3"/><circle cx="18" cy="7" r="2.3"/></svg></span>
-        <span class="brand-name">modula<b>wrecked</b></span>
+        <span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 26 26"><rect class="bm-frame" x="1" y="1" width="24" height="24"/><path class="bm-cable" d="M6 19c0-10 14-3 14-12"/><rect class="bm-plug" x="4" y="17" width="4" height="4"/><rect class="bm-plug" x="18" y="5" width="4" height="4"/></svg></span>
+        <span class="brand-name">modula<i>_</i>wrecked</span>
       </a>
+      <div class="rack-id" aria-live="polite"><span>//RACK_</span><b id="rack-id">01</b></div>
 
       <div class="transport" role="group" aria-label="Transport">
         <label class="bpm-box" title="Tempo du rack (BPM)">
@@ -82,7 +83,7 @@
 
       <div class="status" aria-live="polite">
         <span id="status-dot" class="status-dot" aria-hidden="true"></span>
-        <span id="status-text">PRÊT</span>
+        <span class="status-br">[</span><span id="status-text">PRÊT</span><span class="status-br">]</span>
         <span class="engine-tag" id="engine-tag">RUST</span>
       </div>
 
@@ -91,36 +92,42 @@
         <button class="tb-pill" type="button" data-act="export-stems" title="6 stems WAV 24 bits dans un ZIP">Stems</button>
         <button class="tb-pill" type="button" data-act="export-midi" title="Fichier MIDI 7 pistes">MIDI</button>
       </div>
+      <button class="tb-pill tb-learn" id="midi-learn" type="button" title="MIDI learn : cliquez un bouton du rack puis tournez un contrôleur MIDI" aria-pressed="false"><span class="learn-box" aria-hidden="true"></span>MIDI learn</button>
       <button class="tb-btn" id="theme-btn" type="button" title="Thème clair / sombre" aria-label="Changer de thème"><svg class="ic"><use href="#i-contrast"/></svg></button>
     </header>
 
     <div class="body">
       <nav class="rail" aria-label="Vues">
-        <button class="rail-btn" type="button" data-view="rack" title="Rack : agrandir la vue des modules"><svg class="ic"><use href="#i-rack"/></svg></button>
-        <button class="rail-btn" type="button" data-view="seq" title="Séquenceur"><svg class="ic"><use href="#i-steps"/></svg></button>
-        <button class="rail-btn" type="button" data-view="arrange" title="Arrangeur"><svg class="ic"><use href="#i-arrange"/></svg></button>
-        <button class="rail-btn" type="button" data-view="mix" title="Mixeur"><svg class="ic"><use href="#i-mixer"/></svg></button>
-        <button class="rail-btn" type="button" data-view="cables" title="Câbles"><svg class="ic"><use href="#i-cable"/></svg></button>
-        <button class="rail-btn" type="button" data-view="project" title="Projet et exports"><svg class="ic"><use href="#i-folder"/></svg></button>
+        <button class="rail-btn" type="button" data-view="rack" title="Rack : agrandir la vue des modules"><svg class="ic"><use href="#i-rack"/></svg><span class="rail-code">RCK</span></button>
+        <button class="rail-btn" type="button" data-view="seq" title="Séquenceur"><svg class="ic"><use href="#i-steps"/></svg><span class="rail-code">SEQ</span></button>
+        <button class="rail-btn" type="button" data-view="arrange" title="Arrangeur"><svg class="ic"><use href="#i-arrange"/></svg><span class="rail-code">ARR</span></button>
+        <button class="rail-btn" type="button" data-view="mix" title="Mixeur"><svg class="ic"><use href="#i-mixer"/></svg><span class="rail-code">MIX</span></button>
+        <button class="rail-btn" type="button" data-view="cables" title="Câbles"><svg class="ic"><use href="#i-cable"/></svg><span class="rail-code">CBL</span></button>
+        <button class="rail-btn" type="button" data-view="bank" title="Banque de racks"><svg class="ic"><use href="#i-dice"/></svg><span class="rail-code">BNK</span></button>
+        <button class="rail-btn" type="button" data-view="project" title="Projet et exports"><svg class="ic"><use href="#i-folder"/></svg><span class="rail-code">PRJ</span></button>
         <span class="rail-spacer"></span>
-        <button class="rail-btn" type="button" data-view="help" title="Aide et raccourcis"><svg class="ic"><use href="#i-help"/></svg></button>
+        <button class="rail-btn" type="button" data-view="help" title="Aide et raccourcis"><svg class="ic"><use href="#i-help"/></svg><span class="rail-code">AID</span></button>
       </nav>
 
       <main class="main" id="atelier">
         <section class="toolbar" aria-label="Génération du rack">
+          <span class="tb-label">//STYLE_</span>
           <div class="chip-row styles-row" id="style-chips" role="group" aria-label="Style"></div>
+          <span class="tb-label">//GÉNÉRER_</span>
           <div class="act-row">
             <button id="random" class="act act-primary" type="button" title="Nouveau rack aléatoire dans le style choisi (R)"><svg class="ic"><use href="#i-dice"/></svg><span id="random-label">Aléatoire</span></button>
             <button id="variation" class="act" type="button" title="Même patch, nouveaux motifs et quelques boutons (V)"><svg class="ic"><use href="#i-shuffle"/></svg><span>Variation</span></button>
             <button id="knobs" class="act" type="button" title="Relancer seulement les réglages des boutons (K)"><svg class="ic"><use href="#i-knob"/></svg><span>Boutons aléatoires</span></button>
             <button id="undo" class="act" type="button" title="Annuler (Z ou Ctrl/Cmd + Z)" disabled><svg class="ic"><use href="#i-undo"/></svg><span>Annuler</span></button>
             <button id="clear" class="act" type="button" title="Vider tous les motifs et les câbles de modulation"><svg class="ic"><use href="#i-trash"/></svg><span>Effacer</span></button>
+            <button id="bank-btn" class="act" type="button" title="Banque de racks prêts à jouer"><svg class="ic"><use href="#i-folder"/></svg><span>Banque</span></button>
             <span class="row-spacer"></span>
             <span class="key-tag" id="key-tag">C mineur</span>
           </div>
+          <span class="tb-label">//PARTIES_</span>
           <div class="parts-row">
-            <span class="row-label">Parties</span>
             <div class="part-chips" id="part-chips" role="group" aria-label="Parties du rack"></div>
+            <span class="rating" id="rating" title="Densité du rack : parties actives et câbles de modulation"></span>
           </div>
         </section>
 
@@ -149,6 +156,9 @@
             <button class="ct-btn" type="button" data-zoom="in" title="Zoom avant" aria-label="Zoom avant"><svg class="ic"><use href="#i-plus"/></svg></button>
             <button class="ct-btn" type="button" data-zoom="fit" title="Ajuster à la fenêtre" aria-label="Ajuster"><svg class="ic"><use href="#i-fit"/></svg></button>
             <button class="ct-btn" type="button" id="layout-reset" title="Ranger les modules" aria-label="Ranger les modules"><svg class="ic"><use href="#i-layout"/></svg></button>
+            <span class="ct-sep" aria-hidden="true"></span>
+            <button class="ct-text" type="button" id="cable-mode" title="Câbles : couleurs sourdes ou monochrome (encre + rouge pour la modulation)">CÂBLES COULEUR</button>
+            <span class="ct-coords" id="coords" aria-hidden="true">X 0000 · Y 0000</span>
           </div>
         </section>
 
@@ -160,6 +170,7 @@
               <button class="dock-tab" type="button" role="tab" data-tab="arrange">Arrangeur</button>
               <button class="dock-tab" type="button" role="tab" data-tab="mix">Mixeur</button>
               <button class="dock-tab" type="button" role="tab" data-tab="cables">Câbles <span class="tab-count" id="cables-count">0</span></button>
+              <button class="dock-tab" type="button" role="tab" data-tab="bank">Banque</button>
               <button class="dock-tab" type="button" role="tab" data-tab="project">Projet</button>
               <button class="dock-tab" type="button" role="tab" data-tab="help">Aide</button>
             </div>
@@ -209,6 +220,11 @@
                   <p>Les autres câbles se rebranchent aussi : retirer <b>OUT → mix</b> met une voie hors circuit, retirer <b>G → TRIG</b> la coupe. Horloge, CV et bus d’effets sont fixes.</p>
                 </div>
               </div>
+            </div>
+
+            <div class="pane pane-bank" data-pane="bank" hidden>
+              <div class="pane-bar"><h3 class="pane-title">//BANQUE_ · racks prêts à jouer</h3><span class="pane-hint">Cliquez une fiche : le rack actif la charge (Annuler pour revenir). Chaque fiche est un style et une graine fixes, toujours le même son.</span></div>
+              <div class="bank" id="bank"></div>
             </div>
 
             <div class="pane pane-project" data-pane="project" hidden>
@@ -264,6 +280,8 @@
                     <tr><td><kbd>Suppr</kbd></td><td>Retirer le câble choisi</td></tr>
                     <tr><td><kbd>Ctrl</kbd>+molette</td><td>Zoom du rack</td></tr>
                     <tr><td>Double-clic bouton</td><td>Valeur par défaut</td></tr>
+                    <tr><td>Clic droit voie</td><td>Aller à la source dans le rack</td></tr>
+                    <tr><td>MIDI learn</td><td>Clic sur un bouton puis tourner un contrôleur</td></tr>
                   </table>
                 </div>
                 <div class="card">

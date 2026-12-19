@@ -1354,14 +1354,16 @@
     projectExport: $('#project-export'), projectImport: $('#project-import'), projectFile: $('#project-file'),
     metaStyle: $('#meta-style'), metaKey: $('#meta-key'), metaTempo: $('#meta-tempo'), metaSeed: $('#meta-seed'),
     metaDuration: $('#meta-duration'), metaCables: $('#meta-cables'),
+    rackId: $('#rack-id'), midiLearnBtn: $('#midi-learn'), bankBtn: $('#bank-btn'), bank: $('#bank'), rating: $('#rating'),
+    cableModeBtn: $('#cable-mode'), coords: $('#coords'),
     themeBtn: $('#theme-btn'), toast: $('#toast'), toastText: $('#toast-text'), toastAct: $('#toast-act'), tip: $('#tip'),
   };
 
   const ZOOM_MIN = 0.35;
   const ZOOM_MAX = 1.75;
-  const DOCK_TABS = ['seq', 'arrange', 'mix', 'cables', 'project', 'help'];
+  const DOCK_TABS = ['seq', 'arrange', 'mix', 'cables', 'bank', 'project', 'help'];
   const UI_KEY = 'modulawrecked-ui';
-  const ui = { theme: 'light', zoom: 0, dockTab: 'seq', dockOpen: true, dockH: 250, tool: 'select', pickStyle: '' };
+  const ui = { theme: 'light', zoom: 0, dockTab: 'seq', dockOpen: true, dockH: 250, tool: 'select', pickStyle: '', cables: 'color' };
 
   function loadUiPrefs() {
     try {
@@ -1373,26 +1375,27 @@
       if (typeof raw.dockOpen === 'boolean') ui.dockOpen = raw.dockOpen;
       if (Number.isFinite(Number(raw.dockH))) ui.dockH = clamp(Number(raw.dockH), 150, 900);
       if (raw.pickStyle === 'any' || STYLES.some((s) => s.id === raw.pickStyle)) ui.pickStyle = raw.pickStyle;
+      if (raw.cables === 'mono' || raw.cables === 'color') ui.cables = raw.cables;
     } catch (_) { /* préférences indisponibles */ }
   }
 
   function saveUiPrefs() {
     try {
       localStorage.setItem(UI_KEY, JSON.stringify({
-        theme: ui.theme, zoom: ui.zoom, dockTab: ui.dockTab, dockOpen: ui.dockOpen, dockH: ui.dockH, pickStyle: ui.pickStyle,
+        theme: ui.theme, zoom: ui.zoom, dockTab: ui.dockTab, dockOpen: ui.dockOpen, dockH: ui.dockH, pickStyle: ui.pickStyle, cables: ui.cables,
       }));
     } catch (_) { /* stockage indisponible */ }
   }
 
-  const PART_COLORS = { kick: '#f08cb0', clap: '#f07a5c', hat: '#e9c33a', bass: '#f5973a', lead: '#79cc6d', pad: '#a68cf0' };
+  const PART_COLORS = { kick: '#c27f86', clap: '#c97a5d', hat: '#b49b4f', bass: '#c98647', lead: '#7f9a64', pad: '#8d82ad' };
   const PART_TITLE = { kick: 'Kick', clap: 'Clap', hat: 'Hat', bass: 'Bass', lead: 'Lead', pad: 'Pad' };
   const PART_MODULE = { kick: 'kick', clap: 'clap', hat: 'metal', bass: 'acid', lead: 'lead', pad: 'chord' };
   const PART_LETTER = { kick: 'K', clap: 'C', hat: 'H', bass: 'B', lead: 'L', pad: 'P' };
   const PRIMARY_KNOB = { kick: 'tune', clap: 'decay', hat: 'decay', bass: 'cutoff', lead: 'cutoff', pad: 'cutoff' };
-  const CLOCK_COLOR = '#4cc2c6';
-  const BUS_COLOR = '#5b9cf5';
-  const FX_COLOR = '#b58af0';
-  const MOD_COLORS = ['#5b9cf5', '#4cc2c6', '#a68cf0', '#f08cb0', '#79cc6d', '#e9c33a', '#f07a5c', '#3fb6a8', '#e86fd0', '#8fa0ff', '#c4d14a', '#f5973a'];
+  const CLOCK_COLOR = '#5f9c98';
+  const BUS_COLOR = '#6f88ad';
+  const FX_COLOR = '#9884ad';
+  const MOD_COLORS = ['#e5372a', '#6f88ad', '#b49b4f', '#5f9c98', '#c27f86', '#7f9a64', '#9884ad', '#c98647', '#8a8578', '#4f6f8c', '#a5654f', '#6b7f4b'];
   const STYLE_DOTS = ['#ff5b1f', '#2f2f2f', '#9a9a95', '#e0402f', '#f08cb0', '#5b9cf5', '#4cc2c6', '#79cc6d', '#a68cf0', '#e9c33a', '#f5973a', '#3fb6a8'];
   const STYLE_NAMES = { dnb: 'Drum & bass', idm: 'IDM', ebm: 'EBM', hardtechno: 'Hard techno', norules: 'Sans règles' };
   const WAVES = ['SAW', 'SQR', 'TRI'];
@@ -1653,13 +1656,13 @@
     { id: 'drive', title: 'drive', w: 110 },
     { id: 'delay', title: 'tape delay', w: 170 },
     { id: 'space', title: 'space', w: 170 },
-    { id: 'out', title: 'output', w: 120 },
+    { id: 'out', title: 'output', w: 150 },
   ];
   const MODULE_BY_ID = Object.fromEntries(MODULE_DEFS.map((d) => [d.id, d]));
   const DEFAULT_LAYOUT = {
     clock: [30, 30], seq: [196, 30], kick: [652, 30], clap: [818, 30], hat: [984, 30],
     bass: [30, 332], lead: [296, 332], pad: [512, 332], mix: [748, 332],
-    drive: [532, 634], delay: [658, 634], space: [844, 634], out: [1030, 634],
+    drive: [502, 634], delay: [628, 634], space: [814, 634], out: [1000, 634],
   };
   const worldSize = { w: 1200, h: 940 };
   const modRefs = { mods: {}, leds: {}, lcd: {}, seqmini: null, meters: [], stepCells: [] };
@@ -1769,16 +1772,16 @@
       ins = [['space:in', 'IN']];
       outs = [['space:out', 'OUT']];
     } else if (def.id === 'out') {
-      body = `<div class="mod-row center">${knobHtml('fx:master', 'lg', 'orange', 'LEVEL')}</div><div class="out-meters"><span class="mtr" data-meter="L"><i></i></span><span class="mtr" data-meter="R"><i></i></span></div>`;
+      body = `<div class="mod-row center">${knobHtml('fx:master', 'md', 'orange', 'LEVEL')}</div><div class="out-meters"><span class="mtr" data-meter="L"><i></i></span><svg class="orb" viewBox="0 0 100 100" aria-hidden="true"><g class="orb-g"><circle cx="50" cy="50" r="44"/><ellipse cx="50" cy="50" rx="44" ry="13"/><ellipse cx="50" cy="50" rx="44" ry="29"/><line x1="6" y1="50" x2="94" y2="50"/><ellipse class="orb-m" cx="50" cy="50" rx="44" ry="44"/><ellipse class="orb-m" cx="50" cy="50" rx="31" ry="44"/><ellipse class="orb-m" cx="50" cy="50" rx="16" ry="44"/><ellipse class="orb-m" cx="50" cy="50" rx="2" ry="44"/></g></svg><span class="mtr" data-meter="R"><i></i></span></div>`;
       ins = [['out:in', 'IN']];
     }
     const [x, y] = layoutOf(def.id);
     const badges = part ? '<span class="mod-badge b-mute">MUTE</span><span class="mod-badge b-lock">LOCK</span>' : '';
     return `<article class="mod mod-${def.id}${def.dark ? ' mod-dark' : ''}" data-mod="${def.id}"${part ? ` data-part="${part}"` : ''} style="left:${x}px;top:${y}px;width:${def.w}px;height:${MOD_H}px">
-      <header class="mod-head"><span class="mod-led" data-led="${def.id}"></span><span class="mod-brand">MW</span>${badges}<span class="mod-title">${def.title}</span></header>
+      <header class="mod-head"><span class="mod-brand">M-${pad2(MODULE_DEFS.indexOf(def) + 1)}</span><span class="mod-title">//${def.title.toUpperCase()}_</span>${badges}<span class="mod-led" data-led="${def.id}"></span></header>
       <div class="mod-body">${body}</div>
       ${bayHtml(ins, outs)}
-      <footer class="mod-foot">MODULAWRECKED</footer>
+      <footer class="mod-foot"><span class="mod-code" aria-hidden="true"></span>MW/SYS · ${def.id.toUpperCase()}</footer>
     </article>`;
   }
 
@@ -2115,7 +2118,8 @@
     pop.style.setProperty('--c', c.color);
     pop.style.left = `${mx.toFixed(1)}px`;
     pop.style.top = `${my.toFixed(1)}px`;
-    pop.innerHTML = `<i></i><span>${title}</span><small>${effect}</small>${removable ? '<button type="button" data-cab-del title="Retirer ce câble (Suppr)" aria-label="Retirer ce câble"><svg class="ic"><use href="#i-x"/></svg></button>' : ''}`;
+    const src = c.from.split(':')[0];
+    pop.innerHTML = `<i></i><span>${title}</span><small>${effect}</small><button type="button" data-cab-src="${src}" title="Aller à la source" aria-label="Aller au module source">SRC</button>${removable ? '<button type="button" data-cab-del title="Retirer ce câble (Suppr)" aria-label="Retirer ce câble"><svg class="ic"><use href="#i-x"/></svg></button>' : ''}`;
     pop.hidden = false;
   }
 
@@ -2350,7 +2354,7 @@
 
   function buildStyleChips() {
     const list = ['any', 'norules'].concat(STYLES.filter((s) => !s.chaos).map((s) => s.id));
-    els.styleChips.innerHTML = list.map((id) => `<button type="button" class="chip" data-style="${id}" style="--dot:${styleDot(id)}" title="${id === 'any' ? 'Tous les styles : chaque Aléatoire tire un style au hasard' : `${styleName(id)} — double-clic : nouveau rack tout de suite`}"><i></i>${styleName(id)}</button>`).join('');
+    els.styleChips.innerHTML = list.map((id, n) => `<button type="button" class="chip" data-style="${id}" style="--dot:${styleDot(id)}" title="${id === 'any' ? 'Tous les styles : chaque Aléatoire tire un style au hasard' : `${styleName(id)} — double-clic : nouveau rack tout de suite`}"><i></i><span class="chip-n">${pad2(n)}</span>${styleName(id)}</button>`).join('');
   }
 
   function updateStyleChips() {
@@ -2386,7 +2390,7 @@
       const src = active ? state : r;
       const master = src.fx && Number.isFinite(Number(src.fx.master)) ? Number(src.fx.master) : 1;
       return `<div class="rtab${active ? ' active' : ''}" role="tab" aria-selected="${active ? 'true' : 'false'}" data-rack="${i}">
-        <button type="button" class="rtab-main" data-rack="${i}" title="Rack ${i + 1} — ${styleName(src.styleId)}"><span class="rtab-name">Rack ${i + 1}</span><span class="rtab-style">${styleName(src.styleId)} · ${src.bpm} BPM</span></button>
+        <button type="button" class="rtab-main" data-rack="${i}" title="Rack ${i + 1} — ${styleName(src.styleId)}"><span class="rtab-name">RACK_${pad2(i + 1)}</span><span class="rtab-style">${styleName(src.styleId)} · ${src.bpm} BPM</span></button>
         <span class="rtab-db" title="Volume master">${dbText(master)}</span>
         <button type="button" class="rtab-x" data-close="${i}" title="Fermer le rack ${i + 1}" aria-label="Fermer le rack ${i + 1}"><svg class="ic"><use href="#i-x"/></svg></button>
         <span class="rtab-meter" aria-hidden="true"><i></i></span>
@@ -2744,7 +2748,18 @@
     renderRackTabs();
   }
 
+  function rackRating() {
+    const parts = PARTS.filter((p) => state.parts[p.id] && state.parts[p.id].active).length;
+    return clamp(Math.round((parts + state.cables.length) / 2.2), 1, 5);
+  }
+
   function renderMeta() {
+    if (els.rackId) els.rackId.textContent = pad2(activeRack + 1);
+    if (els.rating) {
+      const r = rackRating();
+      els.rating.textContent = '★'.repeat(r) + '☆'.repeat(5 - r);
+      els.rating.setAttribute('aria-label', `Densité du rack : ${r} sur 5`);
+    }
     if (els.keyTag) els.keyTag.textContent = `${keyLabel()} · ${seedHex(state.seed)}`;
     if (els.metaStyle) els.metaStyle.textContent = styleName(state.styleId);
     if (els.metaKey) els.metaKey.textContent = keyLabel();
@@ -2764,6 +2779,7 @@
     renderMixer();
     updateAllCtls();
     renderCableList();
+    renderBank();
     renderMeta();
     updatePatchUi();
     updateUndoButton();
@@ -2820,6 +2836,140 @@
     saveUiPrefs();
   }
 
+  function applyCableMode() {
+    els.workspace.classList.toggle('cables-mono', ui.cables === 'mono');
+    if (els.cableModeBtn) {
+      els.cableModeBtn.textContent = ui.cables === 'mono' ? 'CÂBLES MONO' : 'CÂBLES COULEUR';
+      els.cableModeBtn.setAttribute('aria-pressed', ui.cables === 'mono' ? 'true' : 'false');
+    }
+  }
+
+  // Aller à la source : centre le rack sur un module et le fait clignoter.
+  function focusModule(id) {
+    const el = modRefs.mods[id];
+    if (!el) return;
+    const [x, y] = layoutOf(id);
+    const def = MODULE_BY_ID[id];
+    const z = ui.zoom || 1;
+    const r = els.rack.getBoundingClientRect();
+    els.rack.scrollTo({ left: Math.max(0, (x + def.w / 2) * z - r.width / 2), top: Math.max(0, (y + MOD_H / 2) * z - r.height / 2), behavior: 'smooth' });
+    el.classList.remove('flash');
+    void el.offsetWidth;
+    el.classList.add('flash');
+    setTimeout(() => el.classList.remove('flash'), 1400);
+    tracePart = id;
+    updateTraceUi();
+    setInspector(`SOURCE : ${def.title.toUpperCase()} — clic droit à nouveau sur le module pour arrêter le suivi.`);
+  }
+
+  // Banque : racks prêts, toujours le même son (style + graine fixes).
+  const BANK = [
+    { name: 'Cathédrale de béton', style: 'industrial', seed: 0x5e1f0a21, text: 'Kick sec, métal qui hache, nappe sombre.' },
+    { name: 'Couloir 4096', style: 'techno', seed: 0x40960001, text: 'Techno droite, basse roulante.' },
+    { name: 'Rouille acide', style: 'acid', seed: 0xac1d0303, text: 'Ligne acid résonante, clap rare.' },
+    { name: 'Silo sans fond', style: 'dub', seed: 0xd0b5110f, text: 'Dub lent, delay long, accords.' },
+    { name: 'Androïde en veille', style: 'ambient', seed: 0x0a2b0b17, text: 'Pas de clap, nappes qui respirent.' },
+    { name: 'Signal perdu', style: 'idm', seed: 0x1d0d1e55, text: 'Rythmes cassés, lead nerveux.' },
+    { name: 'Ville verticale', style: 'trance', seed: 0x7a11c17e, text: 'Arpège qui monte, nappe large.' },
+    { name: 'Usine 07', style: 'ebm', seed: 0xeb0e0707, text: 'EBM froide et martelée.' },
+    { name: 'Escalier infini', style: 'breaks', seed: 0xb4eac5e5, text: 'Breaks sales, basse funk.' },
+    { name: 'Ruine électrique', style: 'electro', seed: 0xe1ec7240, text: 'Electro sèche, arpège carré.' },
+    { name: 'Quai des machines', style: 'garage', seed: 0x9a4a6e01, text: 'Shuffle garage, stabs courts.' },
+    { name: 'Hors protocole', style: 'norules', seed: 0x0b1a3e09, text: 'Sans règles : chaque partie vient d’ailleurs.' },
+  ];
+
+  function renderBank() {
+    if (!els.bank) return;
+    els.bank.innerHTML = BANK.map((b, i) => `<button type="button" class="bank-card${state.seed === b.seed && state.styleId === b.style ? ' on' : ''}" data-bank="${i}"><span class="bank-n">#${pad2(i + 1)}</span><b>${b.name}</b><small>${styleName(b.style)} · ${seedHex(b.seed)}</small><span class="bank-t">${b.text}</span></button>`).join('');
+  }
+
+  function loadPreset(i) {
+    const b = BANK[i];
+    if (!b) return;
+    pushUndo();
+    generateTrack(b.style, b.seed >>> 0, { keepLocked: true });
+    syncUi();
+    restartRender();
+    toast(`Banque : « ${b.name} » chargé dans le rack ${activeRack + 1}.`, 2600);
+  }
+
+  // MIDI learn (Web MIDI) : un bouton choisi + un contrôle tourné = une liaison.
+  const MIDI_KEY = 'modulawrecked-midi';
+  const midi = { access: null, learn: false, target: null, map: {}, lastUndo: 0 };
+
+  function loadMidiMap() {
+    try {
+      const raw = JSON.parse(localStorage.getItem(MIDI_KEY) || '{}');
+      if (raw && typeof raw === 'object') for (const [k, v] of Object.entries(raw)) if (typeof v === 'string' && ctl(v)) midi.map[k] = v;
+    } catch (_) { /* rien */ }
+  }
+
+  function saveMidiMap() {
+    try { localStorage.setItem(MIDI_KEY, JSON.stringify(midi.map)); } catch (_) { /* rien */ }
+  }
+
+  function onMidiMessage(e) {
+    const d = e.data;
+    if (!d || d.length < 3 || (d[0] & 0xf0) !== 0xb0) return;
+    const key = `${(d[0] & 0x0f) + 1}:${d[1]}`;
+    if (midi.learn && midi.target) {
+      for (const k of Object.keys(midi.map)) if (midi.map[k] === midi.target) delete midi.map[k];
+      midi.map[key] = midi.target;
+      saveMidiMap();
+      const c = ctl(midi.target);
+      toast(`MIDI : CC ${d[1]} (canal ${(d[0] & 0x0f) + 1}) → ${c ? c.name + ' ' + c.label : midi.target}.`, 2600);
+      markLearnTarget(null);
+      return;
+    }
+    const id = midi.map[key];
+    if (!id) return;
+    const now = performance.now();
+    if (now - midi.lastUndo > 900) pushUndo();
+    midi.lastUndo = now;
+    applyCtl(id, d[2] / 127, 120);
+  }
+
+  function attachMidiInputs() {
+    if (!midi.access) return;
+    midi.access.inputs.forEach((input) => { input.onmidimessage = onMidiMessage; });
+  }
+
+  function markLearnTarget(id) {
+    midi.target = id;
+    for (const el of $$('.learn-target')) el.classList.remove('learn-target');
+    if (id) for (const el of document.querySelectorAll(`[data-ctl="${id}"]`)) el.classList.add('learn-target');
+  }
+
+  async function toggleMidiLearn() {
+    if (!midi.learn) {
+      if (!navigator.requestMIDIAccess) {
+        toast('Web MIDI indisponible dans ce navigateur (Chrome ou Edge sur ordinateur).', 3600);
+        return;
+      }
+      if (!midi.access) {
+        setInspector('MIDI : autorisez l’accès aux appareils MIDI dans la fenêtre du navigateur…');
+        try {
+          midi.access = await navigator.requestMIDIAccess();
+          midi.access.onstatechange = attachMidiInputs;
+          attachMidiInputs();
+        } catch (err) {
+          toast('Accès MIDI refusé : ' + ((err && err.message) || 'autorisation manquante'), 3600);
+          return;
+        }
+      }
+      let n = 0;
+      midi.access.inputs.forEach(() => { n++; });
+      midi.learn = true;
+      setInspector(n ? 'MIDI LEARN : cliquez un bouton ou un fader, puis tournez un contrôle de votre appareil MIDI.' : 'MIDI LEARN : aucun appareil MIDI détecté. Branchez-en un, puis cliquez un bouton.');
+    } else {
+      midi.learn = false;
+      markLearnTarget(null);
+      setInspector(`MIDI LEARN terminé · ${Object.keys(midi.map).length} liaison(s).`);
+    }
+    document.body.classList.toggle('midi-learning', midi.learn);
+    els.midiLearnBtn.setAttribute('aria-pressed', midi.learn ? 'true' : 'false');
+  }
+
   function setTool(tool) {
     ui.tool = tool === 'hand' ? 'hand' : 'select';
     for (const b of $$('[data-tool]')) b.classList.toggle('active', b.dataset.tool === ui.tool);
@@ -2866,7 +3016,22 @@
     }
     const tabMeter = els.rackTabs && $('.rtab.active .rtab-meter', els.rackTabs);
     if (tabMeter) tabMeter.style.setProperty('--m', Math.max(masterLevel.L, masterLevel.R).toFixed(3));
-    if (modRefs.leds.out) modRefs.leds.out.classList.toggle('on', Math.max(masterLevel.L, masterLevel.R) > 0.55);
+    const lvl = Math.max(masterLevel.L, masterLevel.R);
+    if (modRefs.leds.out) modRefs.leds.out.classList.toggle('on', lvl > 0.55);
+    paintOrb(lvl);
+  }
+
+  let orbPhase = 0;
+  function paintOrb(lvl) {
+    const g = modRefs.mods.out && modRefs.mods.out.querySelector('.orb-g');
+    if (!g) return;
+    if (wantPlay && player.playing) orbPhase += 0.012 + lvl * 0.03;
+    const ms = g.querySelectorAll('.orb-m');
+    ms.forEach((m, k) => {
+      const a = orbPhase + (k * Math.PI) / ms.length;
+      m.setAttribute('rx', (Math.abs(Math.cos(a)) * 44).toFixed(2));
+    });
+    g.setAttribute('transform', `translate(50 50) scale(${(0.86 + lvl * 0.14).toFixed(3)}) translate(-50 -50)`);
   }
 
   function resetMeters() {
@@ -3943,6 +4108,11 @@
       if (!c) return;
       e.preventDefault();
       e.stopPropagation();
+      if (midi.learn) {
+        markLearnTarget(id);
+        setInspector(`MIDI LEARN : ${ctlLabel(el, c)} choisi — tournez maintenant un contrôle MIDI.`);
+        return;
+      }
       try { el.focus({ preventScroll: true }); } catch (_) { /* ignore */ }
       const fader = el.classList.contains('fader');
       const track = fader ? el.querySelector('.fd-track') : null;
@@ -4079,6 +4249,10 @@
     });
 
     rack.addEventListener('pointermove', (e) => {
+      if (els.coords && e.pointerType === 'mouse') {
+        const [cx, cy] = clientToWorld(e.clientX, e.clientY);
+        els.coords.textContent = `X ${String(Math.max(0, Math.round(cx))).padStart(4, '0')} · Y ${String(Math.max(0, Math.round(cy))).padStart(4, '0')}`;
+      }
       if (dragCable && e.pointerId === dragCable.pid) {
         if (!dragCable.moved && Math.hypot(e.clientX - dragCable.sx, e.clientY - dragCable.sy) < 5) return;
         if (!dragCable.moved) {
@@ -4268,6 +4442,11 @@
     });
     els.cablePop.addEventListener('pointerdown', (e) => e.stopPropagation());
     els.cablePop.addEventListener('click', (e) => {
+      const srcBtn = e.target.closest('[data-cab-src]');
+      if (srcBtn) {
+        focusModule(srcBtn.dataset.cabSrc);
+        return;
+      }
       if (e.target.closest('[data-cab-del]')) removeSelectedCable();
     });
 
@@ -4586,6 +4765,25 @@
       if (tab) switchRack(Number(tab.dataset.rack));
     });
     els.rackAdd.addEventListener('click', addRack);
+    els.bankBtn.addEventListener('click', () => openDock('bank'));
+    els.bank.addEventListener('click', (e) => {
+      const card = e.target.closest('[data-bank]');
+      if (card) loadPreset(Number(card.dataset.bank));
+    });
+    els.cableModeBtn.addEventListener('click', () => {
+      ui.cables = ui.cables === 'mono' ? 'color' : 'mono';
+      applyCableMode();
+      saveUiPrefs();
+    });
+    els.midiLearnBtn.addEventListener('click', () => { toggleMidiLearn(); });
+    for (const box of [els.seqInner, els.arrangeGrid, els.mixList, els.partChips]) {
+      box.addEventListener('contextmenu', (e) => {
+        const row = e.target.closest('[data-part]');
+        if (!row) return;
+        e.preventDefault();
+        focusModule(row.dataset.part);
+      });
+    }
     els.toastAct.addEventListener('click', () => {
       const fn = toastAction;
       toastAction = null;
@@ -4674,6 +4872,8 @@
     buildRack();
     bindEvents();
     setTool('select');
+    applyCableMode();
+    loadMidiMap();
     racksReady = true;
     storeActiveRack();
     applyDock();
@@ -4748,6 +4948,9 @@
     selectCable,
     removeSelectedCable,
     getSelectedCable: () => selCable,
+    focusModule,
+    loadPreset,
+    getBank: () => BANK.map((b) => ({ name: b.name, style: b.style })),
   };
 
   init().catch((err) => {

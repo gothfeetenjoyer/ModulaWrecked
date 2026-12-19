@@ -1,6 +1,8 @@
 # ModulaWrecked
 
-**Alternative open source et gratuite à Modu Rand** — choisissez un style, appuyez sur Aléatoire : un rack modulaire câblé arrive et joue. 13 modules sur une grille, câbles colorés et actifs que l’on rebranche à la souris, séquenceur A/B, arrangeur 8 mesures avec fondus et automation, mixeur, 24 styles + Tous + Sans règles, 8 racks en onglets, stems WAV 24 bits et MIDI. Moteur Rust (WebAssembly dans le navigateur), lecture continue sans coupure pendant les modifications, thème clair et sombre, aucune image.
+**Alternative open source et gratuite à Modu Rand** — choisissez un style, appuyez sur Aléatoire : un rack modulaire câblé arrive et joue. 13 modules sur une grille, câbles colorés et actifs que l’on rebranche à la souris, séquenceur A/B, arrangeur 8 mesures avec fondus et automation, mixeur, 24 styles + Tous + Sans règles, 8 racks en onglets, stems WAV 24 bits et MIDI. Moteur Rust (WebAssembly dans le navigateur), lecture continue sans coupure pendant les modifications, aucune image.
+
+**v3 — style mégastructure** : interface inspirée des interfaces de science-fiction post-apocalyptique (manga *Blame!*, jeu *NieR:Automata*) : papier gris-beige et encre (thème clair) ou noir et traits blancs (thème sombre), angles droits, étiquettes `//MONO_`, une seule couleur d’alerte rouge, titres en police Tektur. Nouveautés reprises de Modu Rand : **Banque** de racks prêts, **aller à la source** (clic droit), **MIDI learn**, câbles en couleurs sourdes ou **monochromes**.
 
 - **Version en ligne (PC et téléphone) :** https://gothfeetenjoyer.github.io/ModulaWrecked/
 - **Code source :** https://github.com/gothfeetenjoyer/ModulaWrecked
@@ -17,7 +19,7 @@ Ouvrez https://gothfeetenjoyer.github.io/ModulaWrecked/ depuis n’importe quel 
 - Le rendu WebAssembly tourne dans un **Web Worker** (`engine-worker.js`) : l’interface reste fluide pendant le calcul. La lecture utilise **Web Audio** : chaque nouveau rendu est fondu enchaîné avec le son en cours, à la même position musicale. Modifier un bouton, un pas, un câble, le tempo ou changer de rack **ne coupe jamais la lecture**.
 - Tout le calcul audio se fait **dans votre navigateur** : aucun son n’est envoyé sur un serveur, aucun compte n’est nécessaire.
 - Le site est hébergé gratuitement par **GitHub Pages**. À chaque envoi sur la branche `main`, GitHub Actions recompile le WebAssembly et republie le site.
-- Les polices libres (Inter, IBM Plex Mono) sont chargées depuis Google Fonts ; des polices de secours sont prévues.
+- Les polices libres (Inter, IBM Plex Mono, Tektur) sont chargées depuis Google Fonts ; des polices de secours sont prévues.
 
 ## 2. Utilisation locale (Rust natif)
 
@@ -31,7 +33,7 @@ Puis ouvrez **http://127.0.0.1:3000**.
 
 - Variables facultatives : `MODULAWRECKED_HOST` (défaut `127.0.0.1`) et `MODULAWRECKED_PORT` (défaut `3000`).
 - Le serveur local sert l’interface et rend l’audio avec le moteur natif (`POST /api/render`), plus rapide que le WebAssembly.
-- `GET /api/health` renvoie `{"ok":true,"engine":"modulawrecked-rust","version":"2.0.0"}`.
+- `GET /api/health` renvoie `{"ok":true,"engine":"modulawrecked-rust","version":"3.0.0"}`.
 
 Pour compiler soi-même le moteur Web et le site statique :
 
@@ -46,7 +48,7 @@ cp target/wasm32-unknown-unknown/release/modulawrecked.wasm engine.wasm
 
 ## 3. Prise en main
 
-L’écran reprend l’organisation d’un DAW modulaire : barre de transport en haut, barre de génération (styles, actions, parties), onglets de racks, grand rack câblé au centre, panneaux en bas (Séquenceur, Arrangeur, Mixeur, Câbles, Projet, Aide). Thème clair par défaut, thème sombre avec le bouton ◐.
+L’écran reprend l’organisation d’un DAW modulaire : barre de transport en haut, barre de génération étiquetée (`//STYLE_`, `//GÉNÉRER_`, `//PARTIES_`), onglets de racks, grand rack câblé au centre, panneaux en bas (Séquenceur, Arrangeur, Mixeur, Câbles, Banque, Projet, Aide). Thème papier par défaut, thème noir avec le bouton ◐.
 
 1. Choisissez un **style** parmi **24**, ou **Tous** (un style tiré au hasard à chaque fois), ou **Sans règles** (chaque partie pioche son caractère dans un style différent, tempo et sons tirés au hasard). Double-clic sur un style : nouveau rack tout de suite.
 2. Appuyez sur **Aléatoire** (`R`) : un rack complet arrive, câblé et prêt à jouer. **Lire** (Espace) : les LED des modules clignotent, les vumètres bougent, les câbles de modulation s’animent.
@@ -75,6 +77,14 @@ L’écran reprend l’organisation d’un DAW modulaire : barre de transport en
 - Outils en bas à droite : **sélection** / **main** (défilement), zoom −/+ (ou `Ctrl` + molette, `+`, `−`), **ajuster** (`0`).
 - **Clic droit** sur un module : met en évidence ses câbles et les modules reliés. La barre **INFO** décrit chaque bouton, prise et câble au survol.
 - Le vumètre de sortie et celui du master lisent le vrai signal joué ; les vumètres de tranche montrent l’activité de chaque voie (déclenchements, accent, niveau).
+
+### Banque, source, MIDI learn
+
+- **Banque** (bouton ou panneau) : 12 racks prêts, chacun un style et une graine fixes, donc toujours le même son. Un clic les charge dans le rack actif ; **Annuler** revient en arrière.
+- **Aller à la source** : clic droit sur une voie du séquenceur, de l’arrangeur, du mixeur ou de la ligne Parties : le rack se centre sur le module, qui clignote. La bulle d’un câble a aussi un bouton **SRC**.
+- **MIDI learn** (Chrome ou Edge sur ordinateur, Web MIDI) : activez-le, cliquez un bouton ou un fader, tournez un contrôle de votre appareil. Les liaisons sont gardées dans le navigateur. Non testé ici avec un vrai contrôleur.
+- **Câbles COULEUR / MONO** (outils en bas à droite) : couleurs sourdes par voie, ou encre seule avec des motifs (plein, tirets, points) et la modulation en rouge.
+- La densité du rack (★) compte les parties actives et les câbles de modulation ; la sphère filaire du module output tourne et grossit avec le niveau master réel.
 
 ### Raccourcis clavier
 
@@ -170,7 +180,7 @@ Les programmes sont des suggestions General MIDI : à remplacer par vos instrume
 ├── .github/workflows/pages.yml   # compile le wasm + déploie GitHub Pages
 ├── Cargo.toml / Cargo.lock
 ├── LICENSE                      # MIT
-├── LICENSES/                    # licences OFL des polices (Inter, IBM Plex Mono)
+├── LICENSES/                    # licences OFL des polices (Inter, IBM Plex Mono, Tektur)
 ├── src/
 │   ├── lib.rs                   # bibliothèque + API WebAssembly exportée
 │   ├── main.rs                  # serveur HTTP local (Rust std uniquement)
@@ -190,7 +200,7 @@ Les programmes sont des suggestions General MIDI : à remplacer par vos instrume
 - **Mixage** : gain et panoramique par partie, master global, fondus par mesure, départs delay/réverbération, saturation douce, normalisation du mix ou niveaux relatifs des stems.
 - **Export** : WAV 24 bits écrit à la main ; ZIP « store » et MIDI écrits en JavaScript, sans bibliothèque.
 - **Lecture continue** : le WAV rendu est décodé en `AudioBuffer` (lecteur PCM 24 bits maison) et joué par Web Audio. Les boucles sont programmées à l’avance (corps + queue qui se chevauche). Quand un nouveau rendu arrive, l’ancien son et le nouveau se croisent sur 45 ms à la même position musicale (ou à la même fraction de boucle si le tempo ou le nombre de mesures change). Les rendus rapides sont regroupés : seul le dernier état est rendu, sans jamais interrompre le son.
-- **Interface** : HTML/CSS/JS natif, sans framework ni image. Rack sur grille avec zoom et défilement, modules en HTML, boutons rotatifs, câbles et icônes en SVG (courbes de Bézier avec du mou), thèmes clair et sombre en variables CSS. Polices Inter et IBM Plex Mono sous licence SIL Open Font License (voir `LICENSES/`), servies par Google Fonts.
+- **Interface** : HTML/CSS/JS natif, sans framework ni image. Rack sur grille avec zoom et défilement, modules en HTML, boutons rotatifs, câbles et icônes en SVG (courbes de Bézier avec du mou), thèmes clair et sombre en variables CSS. Polices Inter, IBM Plex Mono et Tektur sous licence SIL Open Font License (voir `LICENSES/`), servies par Google Fonts.
 - **Session** : 8 racks en onglets, sauvegarde automatique `localStorage` (préférences d’affichage dans `modulawrecked-ui`), export/import JSON, clavier d’écoute Web Audio.
 
 ### API locale
