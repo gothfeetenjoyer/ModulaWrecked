@@ -2,6 +2,8 @@
 
 **Alternative open source et gratuite à Modu Rand** — choisissez un style, appuyez sur Aléatoire : un rack modulaire câblé arrive et joue. 13 modules sur une grille, câbles colorés et actifs que l’on rebranche à la souris, séquenceur A/B, arrangeur 8 mesures avec fondus et automation, mixeur, 24 styles + Tous + Sans règles, 8 racks en onglets, stems WAV 24 bits et MIDI. Moteur Rust (WebAssembly dans le navigateur), lecture continue sans coupure pendant les modifications, aucune image.
 
+**v3.2 — textures** : papier sombre plié et granuleux, trame de points façon photocopie, bouts de papier collés et taches de trame qui débordent sur toute l’interface. Toutes ces textures sont calculées dans le navigateur au chargement (aucun fichier image, rien de généré par IA). Les rayures rouges ont été retirées.
+
 **v3.1 — Blame! maximaliste (thème de base)** : noir mégastructure, textures et trames dessinées par le code (mégastructure en perspective derrière le rack, grain, lignes de balayage, acier hachuré, rivets), boutons à coins coupés, règles graduées, oscilloscope du master, bandeau défilant, écran de démarrage, câbles monochromes (modulation en rouge) et logo pixel art : un serpent-mégastructure enroulé en spirale. Le thème clair (bouton ◐) reste classique et épuré. Polices hébergées par le site lui-même (`fonts/`), plus de dépendance à Google Fonts.
 
 **v3 — style mégastructure** : interface inspirée des interfaces de science-fiction post-apocalyptique (manga *Blame!*, jeu *NieR:Automata*) : papier gris-beige et encre (thème clair) ou noir et traits blancs (thème sombre), angles droits, étiquettes `//MONO_`, une seule couleur d’alerte rouge, titres en police Tektur. Nouveautés reprises de Modu Rand : **Banque** de racks prêts, **aller à la source** (clic droit), **MIDI learn**, câbles en couleurs sourdes ou **monochromes**.
@@ -35,7 +37,7 @@ Puis ouvrez **http://127.0.0.1:3000**.
 
 - Variables facultatives : `MODULAWRECKED_HOST` (défaut `127.0.0.1`) et `MODULAWRECKED_PORT` (défaut `3000`).
 - Le serveur local sert l’interface et rend l’audio avec le moteur natif (`POST /api/render`), plus rapide que le WebAssembly.
-- `GET /api/health` renvoie `{"ok":true,"engine":"modulawrecked-rust","version":"3.1.0"}`.
+- `GET /api/health` renvoie `{"ok":true,"engine":"modulawrecked-rust","version":"3.2.0"}`.
 
 Pour compiler soi-même le moteur Web et le site statique :
 

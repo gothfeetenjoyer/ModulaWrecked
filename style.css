@@ -5386,3 +5386,295 @@ kbd {
     display: none;
   }
 }
+
+/* =========================================================================
+   v3.2 — textures papier plié et trame de points (générées par le code).
+   Les rayures rouges sont supprimées ; les textures débordent des boutons
+   et deviennent des éléments du site.
+   ========================================================================= */
+
+/* Panneaux : papier sombre granuleux */
+:root[data-theme='dark'].tex-ready .topbar,
+:root[data-theme='dark'].tex-ready .rail,
+:root[data-theme='dark'].tex-ready .toolbar,
+:root[data-theme='dark'].tex-ready .rack-tabs-row,
+:root[data-theme='dark'].tex-ready .dock-head,
+:root[data-theme='dark'].tex-ready .ticker {
+  background: var(--tex-paper) center / cover, var(--bg);
+  background-blend-mode: normal;
+}
+
+:root[data-theme='dark'].tex-ready .toolbar {
+  background-position: 30% 40%;
+}
+
+:root[data-theme='dark'].tex-ready .rail {
+  background-position: 10% 60%;
+  background-size: 900px 700px;
+}
+
+:root[data-theme='dark'].tex-ready .dock-body {
+  background: linear-gradient(rgba(9, 9, 8, 0.55), rgba(9, 9, 8, 0.55)), var(--tex-paper) 70% 80% / cover, var(--panel);
+}
+
+/* Modules : papier noir plié, rivets conservés */
+:root[data-theme='dark'].tex-ready .mod {
+  background:
+    radial-gradient(circle at 7px calc(100% - 20px), #5c5b56 0 1.6px, #000 2.2px, transparent 2.8px),
+    radial-gradient(circle at calc(100% - 7px) 31px, #5c5b56 0 1.6px, #000 2.2px, transparent 2.8px),
+    radial-gradient(circle at 7px 31px, #5c5b56 0 1.6px, #000 2.2px, transparent 2.8px),
+    linear-gradient(-45deg, transparent 0 6px, var(--mod-line) 6px 7px, transparent 7px) bottom right / 10px 10px no-repeat,
+    var(--tex-paper-dark) center / 700px 560px,
+    #121211;
+}
+
+:root[data-theme='dark'].tex-ready .mod-kick,
+:root[data-theme='dark'].tex-ready .mod-lead,
+:root[data-theme='dark'].tex-ready .mod-delay {
+  background-position: 0 0, 0 0, 0 0, bottom right, 70% 20%, 0 0;
+}
+
+:root[data-theme='dark'].tex-ready .mod-clap,
+:root[data-theme='dark'].tex-ready .mod-mix,
+:root[data-theme='dark'].tex-ready .mod-space {
+  background-position: 0 0, 0 0, 0 0, bottom right, 20% 90%, 0 0;
+}
+
+:root[data-theme='dark'].tex-ready .mod-dark {
+  background:
+    radial-gradient(circle at 7px calc(100% - 20px), #77756e 0 1.6px, #2a2927 2.2px, transparent 2.8px),
+    radial-gradient(circle at calc(100% - 7px) 31px, #77756e 0 1.6px, #2a2927 2.2px, transparent 2.8px),
+    radial-gradient(circle at 7px 31px, #77756e 0 1.6px, #2a2927 2.2px, transparent 2.8px),
+    var(--tex-paper-light) center / 700px 420px,
+    #c9c7bf;
+}
+
+:root[data-theme='dark'].tex-ready .mod-head {
+  background:
+    linear-gradient(rgba(5, 5, 5, 0.78), rgba(5, 5, 5, 0.78)),
+    var(--tex-dots-2) right center / 360px 360px,
+    #050505;
+}
+
+/* Bouton Aléatoire : plaque de papier clair, plus aucune rayure */
+:root[data-theme='dark'] .act-primary {
+  padding-left: 16px;
+  color: #0b0b0a;
+  text-shadow: none;
+  background:
+    linear-gradient(to bottom, rgba(255, 255, 255, 0.08), rgba(0, 0, 0, 0.1)),
+    #cfcdc5;
+  box-shadow: inset 0 0 0 1px #0b0b0a, 0 0 0 1px #6a6862, 6px 6px 0 rgba(0, 0, 0, 0.6);
+}
+
+:root[data-theme='dark'].tex-ready .act-primary {
+  background: var(--tex-paper-light) 40% 30% / 700px 420px, #cfcdc5;
+}
+
+:root[data-theme='dark'] .act-primary .ic {
+  color: var(--accent);
+}
+
+:root[data-theme='dark'] .act-primary:hover:not(:disabled) {
+  animation: none;
+  filter: brightness(1.12) contrast(1.05);
+}
+
+/* Le liseré rayé du panneau du bas devient une bande de papier */
+:root[data-theme='dark'] .dock::before {
+  top: -4px;
+  height: 4px;
+  opacity: 1;
+  background: #2b2a27;
+  box-shadow: 0 -1px 0 #000;
+}
+
+:root[data-theme='dark'].tex-ready .dock::before {
+  background: var(--tex-paper-light) 0 50% / 700px 420px;
+}
+
+/* Coins du rack : encre, plus de rouge */
+:root[data-theme='dark'] .workspace::before,
+:root[data-theme='dark'] .workspace::after {
+  border-color: var(--ink);
+}
+
+:root[data-theme='dark'] .workspace {
+  overflow: visible;
+}
+
+:root[data-theme='dark'] .workspace > .mega,
+:root[data-theme='dark'] .workspace > .canvas {
+  overflow: hidden;
+}
+
+:root[data-theme='dark'] .tb-label {
+  color: var(--ink-2);
+}
+
+:root[data-theme='dark'] .rail-btn.active,
+:root[data-theme='dark'] .dock-tab.active {
+  background: #cfcdc5;
+  border-color: #cfcdc5;
+  color: #0b0b0a;
+}
+
+:root[data-theme='dark'].tex-ready .rail-btn.active,
+:root[data-theme='dark'].tex-ready .dock-tab.active {
+  background: var(--tex-paper-light) center / 700px 420px, #cfcdc5;
+}
+
+:root[data-theme='dark'] .ticker-tag {
+  background: #cfcdc5;
+  color: #0b0b0a;
+}
+
+/* Bouts de papier collés par-dessus l'interface */
+.scrap {
+  position: absolute;
+  z-index: 9;
+  pointer-events: none;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 7px 12px 8px;
+  color: #141413;
+  background: #c9c7bf;
+  box-shadow: 4px 5px 0 rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(0, 0, 0, 0.6);
+  clip-path: polygon(0 4%, 3% 0, 22% 3%, 40% 0, 63% 4%, 80% 1%, 100% 3%, 99% 52%, 100% 96%, 82% 100%, 61% 96%, 37% 100%, 18% 97%, 2% 100%, 0 60%);
+  top: -26px;
+  right: 74px;
+  transform: rotate(-2.2deg);
+}
+
+:root.tex-ready .scrap {
+  background: var(--tex-paper-light) 20% 40% / 700px 420px, #c9c7bf;
+}
+
+.scrap b {
+  font-family: var(--display);
+  font-size: 13px;
+  letter-spacing: 0.08em;
+}
+
+.scrap span {
+  font-family: var(--pixel);
+  font-size: 7px;
+  letter-spacing: 0.08em;
+}
+
+.scrap-2 {
+  top: auto;
+  right: auto;
+  bottom: -16px;
+  left: 46%;
+  transform: rotate(1.6deg);
+  padding: 5px 10px 6px;
+}
+
+.scrap-2 b {
+  font-size: 11px;
+}
+
+/* Taches de trame qui débordent sur tout le site */
+.tex-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.ht {
+  position: absolute;
+  opacity: 0;
+  transition: opacity 0.8s;
+  background-repeat: no-repeat;
+  background-size: cover;
+  -webkit-mask-image: radial-gradient(closest-side, #000 35%, rgba(0, 0, 0, 0.5) 62%, transparent 100%);
+  mask-image: radial-gradient(closest-side, #000 35%, rgba(0, 0, 0, 0.5) 62%, transparent 100%);
+  mix-blend-mode: screen;
+}
+
+:root.tex-ready .ht {
+  opacity: 0.32;
+}
+
+.ht-a {
+  top: -90px;
+  right: 60px;
+  width: 640px;
+  height: 330px;
+  background-image: var(--tex-dots);
+  transform: rotate(-4deg);
+}
+
+.ht-b {
+  left: -120px;
+  top: 150px;
+  width: 420px;
+  height: 620px;
+  background-image: var(--tex-dots-2);
+}
+
+.ht-c {
+  left: 32%;
+  bottom: 140px;
+  width: 760px;
+  height: 300px;
+  background-image: var(--tex-dots);
+  background-position: 30% 70%;
+  transform: rotate(3deg);
+}
+
+.ht-d {
+  background-image: var(--tex-dots-2);
+  background-position: 60% 40%;
+}
+
+:root.tex-ready .ht-d {
+  opacity: 0.42;
+}
+
+.ht-e {
+  right: -110px;
+  bottom: -60px;
+  width: 520px;
+  height: 420px;
+  background-image: var(--tex-dots);
+  background-position: 80% 20%;
+}
+
+@media (max-width: 900px) {
+  .ht-b,
+  .ht-c,
+  .scrap-2 {
+    display: none;
+  }
+
+  .scrap {
+    right: 20px;
+    top: -20px;
+  }
+
+  .ht-a {
+    width: 380px;
+    height: 240px;
+    right: -60px;
+  }
+}
+
+:root.tex-ready .ht {
+  opacity: 0.38;
+}
+
+:root.tex-ready .ht-d {
+  opacity: 0.6;
+}
+
+:root[data-theme='dark'].tex-ready .chip.active,
+:root[data-theme='dark'].tex-ready .rtab.active,
+:root[data-theme='dark'].tex-ready .bank-card.on {
+  background: var(--tex-paper-light) 60% 50% / 700px 420px, #cfcdc5;
+  color: #0b0b0a;
+}

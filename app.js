@@ -2811,6 +2811,7 @@
     saveUiPrefs();
     requestCables();
     updateRulers();
+    buildTextures();
   }
 
   function isNarrow() {
@@ -2980,6 +2981,160 @@
     if (!boot || boot.classList.contains('gone')) return;
     boot.classList.add('gone');
     setTimeout(() => boot.remove(), 700);
+  }
+
+  // -------------------------------------------------------------------------
+  // Textures du thème Blame! générées dans le navigateur (aucune image) :
+  // papier sombre plié et granuleux, trame de points façon photocopie.
+  // -------------------------------------------------------------------------
+
+  function noiseField(w, h, cell, seed) {
+    const rnd = mulberry32(seed);
+    const gw = Math.ceil(w / cell) + 2;
+    const gh = Math.ceil(h / cell) + 2;
+    const g = new Float32Array(gw * gh);
+    for (let i = 0; i < g.length; i++) g[i] = rnd();
+    const out = new Float32Array(w * h);
+    for (let y = 0; y < h; y++) {
+      const fy = y / cell;
+      const iy = Math.floor(fy);
+      let ty = fy - iy;
+      ty = ty * ty * (3 - 2 * ty);
+      for (let x = 0; x < w; x++) {
+        const fx = x / cell;
+        const ix = Math.floor(fx);
+        let tx = fx - ix;
+        tx = tx * tx * (3 - 2 * tx);
+        const a = g[iy * gw + ix];
+        const b = g[iy * gw + ix + 1];
+        const c = g[(iy + 1) * gw + ix];
+        const d = g[(iy + 1) * gw + ix + 1];
+        out[y * w + x] = (a + (b - a) * tx) + ((c + (d - c) * tx) - (a + (b - a) * tx)) * ty;
+      }
+    }
+    return out;
+  }
+
+  function paperCanvas(w, h, base, range, seed) {
+    const cv = document.createElement('canvas');
+    cv.width = w;
+    cv.height = h;
+    const ctx = cv.getContext('2d');
+    const img = ctx.createImageData(w, h);
+    const n1 = noiseField(w, h, 240, seed);
+    const n2 = noiseField(w, h, 64, seed + 1);
+    const n3 = noiseField(w, h, 14, seed + 2);
+    const rnd = mulberry32(seed + 3);
+    const fx = Math.round(w * 0.67);
+    const fy = Math.round(h * 0.5);
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        const i = y * w + x;
+        let v = 0.58 * n1[i] + 0.27 * n2[i] + 0.15 * n3[i];
+        v = (v - 0.5) * 1.6 + 0.5;
+        // plis du papier : arête claire, côté éclairé, côté dans l'ombre
+        const dx = x - fx;
+        const dy = y - fy;
+        if (dx === 0) v += 0.5;
+        else if (Math.abs(dx) < 60) v += (dx < 0 ? 0.1 : -0.12) * (1 - Math.abs(dx) / 60);
+        if (dy === 0) v += 0.42;
+        else if (Math.abs(dy) < 50) v += (dy < 0 ? -0.1 : 0.08) * (1 - Math.abs(dy) / 50);
+        // grain et poussière
+        v += (rnd() - 0.5) * 0.34;
+        if (rnd() < 0.0016) v += 0.6;
+        const ex = Math.min(x, w - x) / (w * 0.5);
+        const ey = Math.min(y, h - y) / (h * 0.5);
+        v *= 0.72 + 0.28 * Math.min(1, Math.min(ex, ey) * 2.2);
+        const l = clamp(base + range * v, 0, 255);
+        const o = i * 4;
+        img.data[o] = l;
+        img.data[o + 1] = l;
+        img.data[o + 2] = clamp(l - 2, 0, 255);
+        img.data[o + 3] = 255;
+      }
+    }
+    ctx.putImageData(img, 0, 0);
+    return cv;
+  }
+
+  function halftoneCanvas(w, h, seed) {
+    const cv = document.createElement('canvas');
+    cv.width = w;
+    cv.height = h;
+    const ctx = cv.getContext('2d');
+    const f1 = noiseField(w, h, 300, seed);
+    const f2 = noiseField(w, h, 110, seed + 7);
+    const rnd = mulberry32(seed + 11);
+    const step = 11;
+    const ang = Math.PI / 4;
+    const ca = Math.cos(ang);
+    const sa = Math.sin(ang);
+    const span = Math.hypot(w, h);
+    ctx.fillStyle = '#fff';
+    for (let u = -span; u < span; u += step) {
+      for (let v = -span; v < span; v += step) {
+        const x = w / 2 + u * ca - v * sa;
+        const y = h / 2 + u * sa + v * ca;
+        if (x < -6 || y < -6 || x > w + 6 || y > h + 6) continue;
+        const i = clamp(Math.round(y), 0, h - 1) * w + clamp(Math.round(x), 0, w - 1);
+        let t = 0.7 * f1[i] + 0.3 * f2[i];
+        t = clamp((t - 0.32) * 1.9, 0, 1);
+        t = Math.pow(t, 1.35);
+        const r = (step * 0.56) * t * (0.85 + rnd() * 0.3);
+        if (r < 0.45) {
+          if (rnd() < 0.05) ctx.fillRect(x, y, 1, 1);
+          continue;
+        }
+        ctx.beginPath();
+        ctx.ellipse(x, y, r * 0.82, r * 1.12, 0.35, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+    return cv;
+  }
+
+  function canvasUrl(cv, type, q) {
+    return new Promise((resolve) => {
+      if (!cv.toBlob) {
+        resolve(cv.toDataURL(type, q));
+        return;
+      }
+      cv.toBlob((b) => resolve(b ? URL.createObjectURL(b) : cv.toDataURL(type, q)), type, q);
+    });
+  }
+
+  let texturesDone = false;
+  async function buildTextures() {
+    if (texturesDone || ui.theme !== 'dark') return;
+    texturesDone = true;
+    try {
+      const root = document.documentElement.style;
+      const set = (k, url) => root.setProperty(k, `url("${url}")`);
+      set('--tex-paper', await canvasUrl(paperCanvas(900, 700, 34, 62, 0x7a5e1), 'image/jpeg', 0.82));
+      await new Promise((r) => setTimeout(r, 0));
+      set('--tex-paper-dark', await canvasUrl(paperCanvas(700, 560, 12, 36, 0x91c03), 'image/jpeg', 0.82));
+      await new Promise((r) => setTimeout(r, 0));
+      set('--tex-paper-light', await canvasUrl(paperCanvas(700, 420, 150, 80, 0x3b2d7), 'image/jpeg', 0.85));
+      await new Promise((r) => setTimeout(r, 0));
+      set('--tex-dots', await canvasUrl(halftoneCanvas(900, 900, 0x2f11a), 'image/png'));
+      set('--tex-dots-2', await canvasUrl(halftoneCanvas(700, 700, 0x5ad07), 'image/png'));
+      document.documentElement.classList.add('tex-ready');
+      placeButtonStain();
+    } catch (err) {
+      console.warn('textures indisponibles', err);
+    }
+  }
+
+  // Tache de trame qui déborde autour du bouton Aléatoire.
+  function placeButtonStain() {
+    const el = $('#ht-d');
+    if (!el || !els.randomBtn) return;
+    const r = els.randomBtn.getBoundingClientRect();
+    if (!r.width) return;
+    el.style.left = `${Math.round(r.left - 120)}px`;
+    el.style.top = `${Math.round(r.top - 80)}px`;
+    el.style.width = `${Math.round(r.width + 260)}px`;
+    el.style.height = `${Math.round(r.height + 160)}px`;
   }
 
   function applyCableMode() {
@@ -5026,6 +5181,10 @@
     els.rack.addEventListener('scroll', () => requestAnimationFrame(updateRulers), { passive: true });
     window.addEventListener('resize', () => requestAnimationFrame(updateRulers));
     setTimeout(hideBoot, 3500);
+    setTimeout(buildTextures, 60);
+    window.addEventListener('resize', () => requestAnimationFrame(placeButtonStain));
+    els.app.addEventListener('scroll', placeButtonStain, { passive: true });
+    window.addEventListener('scroll', placeButtonStain, { passive: true });
     racksReady = true;
     storeActiveRack();
     applyDock();
