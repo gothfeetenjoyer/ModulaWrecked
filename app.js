@@ -90,6 +90,105 @@
 
   const PART_INDEX = Object.fromEntries(PARTS.map((p, i) => [p.id, i]));
 
+  // Modèles de son : chaque voix a plusieurs moteurs (paramètre « model »).
+  // Le modèle 0 est le son d'origine ; « color » règle le bouton TIMBRE.
+  const MONO_MODELS = (first, firstHint) => [
+    { name: first, hint: firstHint, timbre: null },
+    { name: 'supersaw', hint: 'Sept scies désaccordées : large et brillant (trance, synthwave).', timbre: 'Écart entre les sept scies.' },
+    { name: 'fm', hint: 'FM à deux opérateurs : basses percutantes, cloches, métal.', timbre: 'Rapport du modulateur, de 0,5 à 7.' },
+    { name: 'pwm', hint: 'Deux carrés à largeur modulée : chorus vivant, son 80 s.', timbre: 'Profondeur et vitesse de la modulation.' },
+    { name: 'fold', hint: 'Wavefolder : un sinus replié sur lui-même, de doux à agressif.', timbre: 'Quantité de repliement.' },
+    { name: 'reese', hint: 'Deux scies qui battent : basse drum & bass, nappe sombre.', timbre: 'Vitesse du battement.' },
+    { name: 'pluck', hint: 'Corde pincée (Karplus-Strong) : harpe, guitare, marimba.', timbre: 'Brillance de la corde.' },
+  ];
+  const MODELS = {
+    kick: [
+      { name: '808', hint: 'Sinus qui plonge : rond, profond, long.' },
+      { name: '909', hint: 'Attaque claquante, plus courte et plus tendue.' },
+      { name: 'rumble', hint: 'Kick suivi d’une traîne grave saturée (techno de hangar).' },
+      { name: 'hardkick', hint: 'Kick écrasé par une distorsion massive (hard techno, gabber).' },
+    ],
+    clap: [
+      { name: 'clap', hint: 'Trois claquements puis une queue de bruit.' },
+      { name: 'snare', hint: 'Caisse claire : peau accordée et timbre de bruit.' },
+      { name: 'rim', hint: 'Rimshot / clave : clic boisé très court.' },
+      { name: 'tom', hint: 'Tom accordé qui retombe (TONE règle la hauteur).' },
+    ],
+    hat: [
+      { name: 'metal', hint: 'Six carrés désaccordés façon boîte à rythmes.' },
+      { name: 'noise', hint: 'Bruit blanc filtré : sec et moderne.' },
+      { name: 'ride', hint: 'Cymbale ride : longue et sonnante.' },
+      { name: 'shaker', hint: 'Shaker : grains de bruit, attaque douce.' },
+    ],
+    bass: MONO_MODELS('acid', 'Oscillateur analogique (scie, carré, triangle ou sinus) et filtre résonant.'),
+    lead: MONO_MODELS('analog', 'Oscillateur analogique (scie, carré, triangle ou sinus) et filtre résonant.'),
+    pad: [
+      { name: 'strings', hint: 'Scies désaccordées filtrées : nappe analogique.', timbre: null },
+      { name: 'organ', hint: 'Orgue à tirettes avec vibrato et tremolo.', timbre: 'Registre : flûte douce → plein jeu.' },
+      { name: 'glass', hint: 'Cloches de verre en FM douce.', timbre: 'Rapport FM de la cloche.' },
+      { name: 'vox', hint: 'Chœur synthétique à formants.', timbre: 'Voyelle : A → E → I → O → U.' },
+      { name: 'drone', hint: 'Partiels qui dérivent lentement : nappe vivante.', timbre: 'Étirement inharmonique des partiels.' },
+    ],
+  };
+  const FILTER_TYPES = ['LP', 'BP', 'HP'];
+  const FILTER_NAMES = ['passe-bas', 'passe-bande', 'passe-haut'];
+
+  // Palette de modèles par style : le premier est le plus probable.
+  const STYLE_MODELS = {
+    techno: { kick: [0, 2, 1], clap: [0, 2], hat: [0, 1], bass: [0, 4, 2, 5], lead: [0, 2, 3], pad: [4, 0] },
+    acid: { kick: [0, 1], clap: [0, 2], hat: [0, 1], bass: [0, 0, 4], lead: [0, 3], pad: [0] },
+    electro: { kick: [0, 1], clap: [1, 0, 2], hat: [0, 1], bass: [0, 2, 3], lead: [2, 3, 0], pad: [0, 2] },
+    house: { kick: [1, 0], clap: [0, 1], hat: [0, 1, 3], bass: [0, 6, 2], lead: [6, 0, 3], pad: [1, 0, 3] },
+    breaks: { kick: [1, 0], clap: [1, 0], hat: [1, 0, 3], bass: [5, 0, 4], lead: [0, 2], pad: [0, 4] },
+    dub: { kick: [0, 2], clap: [2, 1], hat: [1, 3], bass: [0, 6], lead: [6, 0, 3], pad: [0, 1, 4] },
+    ambient: { kick: [0], clap: [2, 3], hat: [3, 2], bass: [0, 6], lead: [6, 2], pad: [2, 4, 3, 0] },
+    idm: { kick: [0, 1, 2], clap: [2, 1, 3], hat: [1, 3, 0], bass: [2, 4, 6], lead: [2, 4, 6], pad: [2, 3, 4] },
+    trance: { kick: [1, 0], clap: [0, 1], hat: [0, 1], bass: [0, 1], lead: [1, 1, 3], pad: [0, 3] },
+    industrial: { kick: [3, 2], clap: [1, 0], hat: [1, 0], bass: [4, 2, 0], lead: [4, 2], pad: [4, 3] },
+    garage: { kick: [1, 0], clap: [1, 2], hat: [3, 1], bass: [2, 5], lead: [6, 1], pad: [1, 0] },
+    downtempo: { kick: [0], clap: [1, 2], hat: [3, 1], bass: [0, 6], lead: [6, 2], pad: [3, 1, 0] },
+    hardtechno: { kick: [3, 2], clap: [1, 0], hat: [1, 2], bass: [4, 0], lead: [4, 1], pad: [4] },
+    schranz: { kick: [3], clap: [1, 3], hat: [1, 0], bass: [4, 0], lead: [4, 2], pad: [4] },
+    psytrance: { kick: [1, 0], clap: [0, 1], hat: [1, 0], bass: [0, 2], lead: [2, 4, 1], pad: [4, 2] },
+    jungle: { kick: [0, 1], clap: [1, 2], hat: [1, 2], bass: [5, 0], lead: [0, 6], pad: [0, 3] },
+    dnb: { kick: [1, 0], clap: [1], hat: [1, 0], bass: [5, 4, 2], lead: [1, 3], pad: [0, 4] },
+    footwork: { kick: [0, 2], clap: [2, 1, 3], hat: [1, 3], bass: [0, 5], lead: [6, 2], pad: [3, 0] },
+    grime: { kick: [0, 3], clap: [1, 2], hat: [1, 0], bass: [3, 5, 0], lead: [3, 2, 6], pad: [0, 3] },
+    detroit: { kick: [1, 0], clap: [0, 1], hat: [0, 2], bass: [0, 3], lead: [0, 3, 1], pad: [0, 1] },
+    chicago: { kick: [1, 0], clap: [0, 2], hat: [0, 3], bass: [0, 6], lead: [6, 0], pad: [1, 0] },
+    italo: { kick: [0, 1], clap: [1, 0], hat: [0, 1], bass: [0, 3], lead: [1, 3, 0], pad: [0, 3] },
+    synthwave: { kick: [0, 1], clap: [1, 0], hat: [0, 1], bass: [0, 3, 1], lead: [1, 3, 0], pad: [0, 3] },
+    ebm: { kick: [1, 3], clap: [1, 0], hat: [1, 0], bass: [0, 3], lead: [0, 4], pad: [4, 3] },
+  };
+  const STYLE_CRUSH = { industrial: 0.26, idm: 0.32, schranz: 0.2, hardtechno: 0.16, footwork: 0.16, grime: 0.12, ebm: 0.14, jungle: 0.12, breaks: 0.08 };
+
+  // Tire les modèles de chaque voix. « wild » mélange la palette du style
+  // avec tous les modèles (bouton Sons aléatoires).
+  function pickSounds(style, seed, wild = false) {
+    const r = mulberry32(((seed >>> 0) ^ 0x50d0b0e5) >>> 0);
+    const pal = style.chaos ? null : STYLE_MODELS[style.id];
+    const out = {};
+    for (const p of PARTS) {
+      const all = MODELS[p.id].map((_, i) => i);
+      const list = pal && pal[p.id] ? pal[p.id] : all;
+      let model;
+      if (wild) model = r() < 0.45 ? list[Math.floor(r() * list.length)] : all[Math.floor(r() * all.length)];
+      else model = r() < 0.45 ? list[0] : list[Math.floor(r() * list.length)];
+      const sound = { model, color: Math.round((0.2 + r() * 0.6) * 100) / 100 };
+      if (p.id === 'bass') sound.ftype = r() < 0.06 ? 1 : 0;
+      if (p.id === 'lead') {
+        const f = r();
+        sound.ftype = f < 0.14 ? 1 : (f < 0.22 ? 2 : 0);
+      }
+      if (wild && (p.id === 'bass' || p.id === 'lead') && model === 0) sound.wave = Math.floor(r() * 4);
+      out[p.id] = sound;
+    }
+    const c = r();
+    if (style.chaos) out.crush = c < 0.3 ? Math.round((0.1 + r() * 0.4) * 100) / 100 : 0;
+    else out.crush = STYLE_CRUSH[style.id] && c < 0.55 ? Math.round(STYLE_CRUSH[style.id] * (0.6 + r() * 0.8) * 100) / 100 : 0;
+    return out;
+  }
+
   // Câbles : [sortie, entrée]. Chaque entrée a un effet réel dans le moteur.
   const CABLE_FX = {
     kick: 'HACHE',
@@ -924,6 +1023,15 @@
     state.fx.delay = fxNum(state.fx.delay, 0.2, 0, 1);
     state.fx.space = fxNum(state.fx.space, 0.15, 0, 1);
     state.fx.master = fxNum(state.fx.master, 1, 0, 1);
+    state.fx.crush = fxNum(state.fx.crush, 0, 0, 1);
+    // v4 : modules plus hauts, on décale les positions enregistrées avant.
+    if (state.layoutV !== 4) {
+      for (const k of Object.keys(state.layout)) {
+        const v = state.layout[k];
+        v[1] += v[1] >= 600 ? 52 : (v[1] >= 300 ? 26 : 0);
+      }
+      state.layoutV = 4;
+    }
     state.automation = Array.from({ length: state.bars }, (_, i) => clamp(Number(state.automation?.[i] ?? 0.5), 0, 1));
     state.fades = Array.from({ length: state.bars }, (_, i) => (Number(state.fades?.[i]) > 0.5 ? 1 : 0));
     state.cables = Array.isArray(state.cables) ? state.cables.filter((c) => Array.isArray(c) && c.length === 2) : [];
@@ -949,6 +1057,7 @@
         if (!Number.isFinite(Number(st.params.gate))) st.params.gate = p.id === 'lead' ? 0.6 : 0.8;
       }
       if (p.id === 'pad' && !Number.isFinite(Number(st.params.gate))) st.params.gate = 7.6;
+      for (const k of ['model', 'color', 'ftype']) if (k in st.params && !Number.isFinite(Number(st.params[k]))) delete st.params[k];
       st.steps = fixSteps(st.steps);
       st.stepsB = fixSteps(st.stepsB || st.steps);
       if (!Array.isArray(state.arrange[p.id]) || state.arrange[p.id].length !== state.bars) {
@@ -1153,6 +1262,8 @@
       space: clamp(style.fx.space + (rng() * 2 - 1) * 0.06, 0, 0.92),
       master: state.fx && Number.isFinite(Number(state.fx.master)) ? clamp(Number(state.fx.master), 0, 1) : 1,
     };
+    const sounds = pickSounds(style, seed);
+    state.fx.crush = sounds.crush;
 
     const kinds = { kick: style.kick, clap: style.clap, hat: style.hat, bass: style.bass, lead: style.lead, pad: style.pad };
     const patterns = buildPatterns(style, rng, scale);
@@ -1171,7 +1282,7 @@
         gain: 1,
         pan: 0,
         root: roots[id],
-        params: makePartParams(id, style, rng, null, kinds),
+        params: Object.assign(makePartParams(id, style, rng, null, kinds), sounds[id]),
         steps: pat.steps,
         stepsB: pat.stepsB,
       };
@@ -1221,7 +1332,7 @@
       const cur = next.parts[id];
       const fresh = makePartParams(id, style, rng, tone, kinds, 0.025);
       const hidden = {};
-      if ('wave' in old.parts[id].params) hidden.wave = old.parts[id].params.wave;
+      for (const k of SOUND_KEYS) if (k in old.parts[id].params) hidden[k] = old.parts[id].params[k];
       if ('gate' in fresh) hidden.gate = fresh.gate;
       cur.params = Object.assign({}, fresh, hidden);
       cur.steps = patterns[id].steps;
@@ -1242,6 +1353,8 @@
     replaceState(next);
   }
 
+  const SOUND_KEYS = ['wave', 'model', 'color', 'ftype'];
+
   function rerollKnobs() {
     pushUndo();
     const style = styleOf(state);
@@ -1257,6 +1370,18 @@
     }
   }
 
+  // Sons aléatoires : nouveaux modèles et timbres, motifs et boutons gardés.
+  function rerollSounds() {
+    pushUndo();
+    const picks = pickSounds(styleOf(state), newSeed(), true);
+    for (const p of PARTS) {
+      const st = state.parts[p.id];
+      if (st.locked) continue;
+      st.params = Object.assign({}, st.params, picks[p.id]);
+    }
+    if (picks.crush > 0 || Math.random() < 0.5) state.fx.crush = picks.crush;
+  }
+
   function rerollPart(partId) {
     const st = state.parts[partId];
     if (!st || st.locked) return;
@@ -1270,7 +1395,7 @@
     if (partId === 'pad') kinds.padGate = patA.gate;
     const fresh = makePartParams(partId, style, rng, null, kinds);
     const hidden = {};
-    if ('wave' in st.params) hidden.wave = st.params.wave;
+    for (const k of SOUND_KEYS) if (k in st.params) hidden[k] = st.params[k];
     if ('gate' in fresh) hidden.gate = fresh.gate;
     st.params = Object.assign({}, fresh, hidden);
     st.steps = patA.steps;
@@ -1286,7 +1411,7 @@
       bars: state.bars,
       swing: state.swing,
       seed: state.seed,
-      fx: { drive: state.fx.drive, delay: state.fx.delay, space: state.fx.space, master: Number.isFinite(Number(state.fx.master)) ? clamp(Number(state.fx.master), 0, 1) : 1 },
+      fx: { drive: state.fx.drive, delay: state.fx.delay, space: state.fx.space, crush: clamp(Number(state.fx.crush) || 0, 0, 1), master: Number.isFinite(Number(state.fx.master)) ? clamp(Number(state.fx.master), 0, 1) : 1 },
       cables: state.cables.map(([a, b]) => [a, b]),
       automation: Array.from({ length: state.bars }, (_, i) => clamp(Number(state.automation[i] ?? 0.5), 0, 1)),
       fades: Array.from({ length: state.bars }, (_, i) => (state.fades && state.fades[i] ? 1 : 0)),
@@ -1347,7 +1472,7 @@
     playBtn: $('#play'), stopBtn: $('#stop'), recBtn: $('#rec'), bpmInput: $('#bpm-input'),
     posReadout: $('#pos-readout'), posBars: $('#pos-bars'),
     statusDot: $('#status-dot'), statusText: $('#status-text'), engineTag: $('#engine-tag'),
-    randomBtn: $('#random'), randomLabel: $('#random-label'), variationBtn: $('#variation'), knobsBtn: $('#knobs'),
+    randomBtn: $('#random'), randomLabel: $('#random-label'), variationBtn: $('#variation'), knobsBtn: $('#knobs'), soundsBtn: $('#sounds'),
     undo: $('#undo'), clearBtn: $('#clear'), keyTag: $('#key-tag'), rackTabs: $('#rack-tabs'), rackAdd: $('#rack-add'),
     inspectorText: $('#inspector-text'), zoomReadout: $('#zoom-readout'), layoutReset: $('#layout-reset'),
     dock: $('#dock'), dockGrip: $('#dock-grip'), dockToggle: $('#dock-toggle'),
@@ -1390,7 +1515,24 @@
 
   const PART_COLORS = { kick: '#c27f86', clap: '#c97a5d', hat: '#b49b4f', bass: '#c98647', lead: '#7f9a64', pad: '#8d82ad' };
   const PART_TITLE = { kick: 'Kick', clap: 'Clap', hat: 'Hat', bass: 'Bass', lead: 'Lead', pad: 'Pad' };
-  const PART_MODULE = { kick: 'kick', clap: 'clap', hat: 'metal', bass: 'acid', lead: 'lead', pad: 'chord' };
+
+  function modelOf(id, st = state.parts && state.parts[id]) {
+    const n = MODELS[id].length;
+    const m = Math.round(Number(st && st.params && st.params.model) || 0);
+    return ((m % n) + n) % n;
+  }
+
+  function modelInfo(id) {
+    return MODELS[id][modelOf(id)];
+  }
+
+  // Nom affiché d'une voix : celui de son modèle (suffixé s'il est en double).
+  function pname(id) {
+    if (!state.parts || !state.parts[id]) return id;
+    const name = modelInfo(id).name;
+    const clash = PARTS.some((p) => p.id !== id && state.parts[p.id] && modelInfo(p.id).name === name);
+    return clash ? `${name}·${PART_LETTER[id]}` : name;
+  }
   const PART_LETTER = { kick: 'K', clap: 'C', hat: 'H', bass: 'B', lead: 'L', pad: 'P' };
   const PRIMARY_KNOB = { kick: 'tune', clap: 'decay', hat: 'decay', bass: 'cutoff', lead: 'cutoff', pad: 'cutoff' };
   const CLOCK_COLOR = '#5f9c98';
@@ -1399,7 +1541,7 @@
   const MOD_COLORS = ['#e5372a', '#6f88ad', '#b49b4f', '#5f9c98', '#c27f86', '#7f9a64', '#9884ad', '#c98647', '#8a8578', '#4f6f8c', '#a5654f', '#6b7f4b'];
   const STYLE_DOTS = ['#ff5b1f', '#2f2f2f', '#9a9a95', '#e0402f', '#f08cb0', '#5b9cf5', '#4cc2c6', '#79cc6d', '#a68cf0', '#e9c33a', '#f5973a', '#3fb6a8'];
   const STYLE_NAMES = { dnb: 'Drum & bass', idm: 'IDM', ebm: 'EBM', hardtechno: 'Hard techno', norules: 'Sans règles' };
-  const WAVES = ['SAW', 'SQR', 'TRI'];
+  const WAVES = ['SAW', 'SQR', 'TRI', 'SIN'];
   const CABLE_FX_TEXT = { kick: 'hache le volume', clap: 'hache le volume', hat: 'hache le volume', bass: 'ouvre le filtre, baisse le volume', lead: 'ouvre le filtre, baisse le volume', pad: 'pompe (ducking)' };
 
   function styleName(id) {
@@ -1465,7 +1607,15 @@
     if (ns === 'p') {
       const pdef = PARTS[PART_INDEX[a]];
       if (!pdef) return null;
-      const name = PART_MODULE[a].toUpperCase();
+      const nm = () => pname(a).toUpperCase();
+      if (b === 'color') {
+        return {
+          get: () => clamp(Number(state.parts[a].params.color ?? 0.5), 0, 1),
+          set: (v) => { state.parts[a].params.color = Math.round(clamp(v, 0, 1) * 1000) / 1000; },
+          text: (v) => String(Math.round(v * 100)),
+          label: 'TIMBRE', get name() { return nm(); }, get hint() { return modelInfo(a).timbre || 'Sans effet sur ce modèle : changez de modèle avec ◀ ▶.'; }, def: 0.5,
+        };
+      }
       if (b === 'gate') {
         const [lo, hi] = GATE_RANGE[a];
         const defGate = a === 'pad' ? 7.6 : (a === 'lead' ? 0.6 : 0.8);
@@ -1473,7 +1623,7 @@
           get: () => clamp(logInv(clamp(Number(state.parts[a].params.gate) || defGate, lo, hi), lo, hi), 0, 1),
           set: (v) => { state.parts[a].params.gate = Math.round(logMap(clamp(v, 0, 1), lo, hi) * 100) / 100; },
           text: (v) => `${logMap(v, lo, hi).toFixed(2).replace('.', ',')} pas`,
-          label: 'GATE', name, hint: 'Durée des notes, en pas de double-croche.', def: logInv(defGate, lo, hi),
+          label: 'GATE', get name() { return nm(); }, hint: 'Durée des notes, en pas de double-croche.', def: logInv(defGate, lo, hi),
         };
       }
       const k = pdef.knobs.find((x) => x.key === b);
@@ -1482,18 +1632,18 @@
         get: () => clamp(Number(state.parts[a].params[b]) || 0, 0, 1),
         set: (v) => { state.parts[a].params[b] = clamp(v, 0, 1); },
         text: (v) => String(Math.round(v * 100)),
-        label: k.label, name, hint: k.hint, def: 0.5,
+        label: k.label, get name() { return nm(); }, hint: k.hint, def: 0.5,
       };
     }
     if (ns === 'm') {
       if (!PARTS[PART_INDEX[a]]) return null;
-      const name = PART_MODULE[a].toUpperCase();
+      const nm = () => pname(a).toUpperCase();
       if (b === 'gain') {
         return {
           get: () => clamp(Number(state.parts[a].gain ?? 1), 0, 1.5) / 1.5,
           set: (v) => { state.parts[a].gain = Math.round(clamp(v, 0, 1) * 150) / 100; },
           text: (v) => `${dbText(v * 1.5)} dB`,
-          label: 'NIVEAU', name, hint: 'Volume de la voie, de 0 à 150 %.', def: 1 / 1.5,
+          label: 'NIVEAU', get name() { return nm(); }, hint: 'Volume de la voie, de 0 à 150 %.', def: 1 / 1.5,
         };
       }
       if (b === 'pan') {
@@ -1501,7 +1651,7 @@
           get: () => (clamp(Number(state.parts[a].pan ?? 0), -1, 1) + 1) / 2,
           set: (v) => { state.parts[a].pan = Math.round((clamp(v, 0, 1) * 2 - 1) * 100) / 100; },
           text: (v) => panText(v * 2 - 1),
-          label: 'PAN', name, hint: 'Panoramique gauche / droite.', def: 0.5,
+          label: 'PAN', get name() { return nm(); }, hint: 'Panoramique gauche / droite.', def: 0.5,
         };
       }
       return null;
@@ -1511,6 +1661,7 @@
         drive: ['DRIVE', 'Saturation douce du bus master.', 0.3],
         delay: ['DELAY', 'Départ vers le delay ping-pong en croche pointée.', 0.2],
         space: ['SPACE', 'Départ vers la réverbération.', 0.15],
+        crush: ['CRUSH', 'Réduction de bits et d’échantillonnage du bus master : du grain au massacre.', 0],
         master: ['MASTER', 'Volume général du rack.', 1],
       }[a];
       if (!info) return null;
@@ -1605,7 +1756,7 @@
   function afterCtl(id) {
     if (id === 'g:bpm' || id === 'g:swing') renderTempoBits();
     else if (id === 'fx:master') renderRackTabs();
-    else if (id === 'fx:drive' || id === 'fx:delay' || id === 'fx:space') renderLcds();
+    else if (id === 'fx:drive' || id === 'fx:delay' || id === 'fx:space' || id === 'fx:crush') renderLcds();
   }
 
   function applyCtl(id, v, delay = 90) {
@@ -1643,7 +1794,7 @@
   // Modules du rack
   // -------------------------------------------------------------------------
 
-  const MOD_H = 252;
+  const MOD_H = 278;
   const MODULE_DEFS = [
     { id: 'clock', title: 'clock', w: 150 },
     { id: 'seq', title: 'multi seq', w: 440 },
@@ -1662,8 +1813,8 @@
   const MODULE_BY_ID = Object.fromEntries(MODULE_DEFS.map((d) => [d.id, d]));
   const DEFAULT_LAYOUT = {
     clock: [30, 30], seq: [196, 30], kick: [652, 30], clap: [818, 30], hat: [984, 30],
-    bass: [30, 332], lead: [296, 332], pad: [512, 332], mix: [748, 332],
-    drive: [502, 634], delay: [628, 634], space: [814, 634], out: [1000, 634],
+    bass: [30, 358], lead: [296, 358], pad: [512, 358], mix: [748, 358],
+    drive: [502, 686], delay: [628, 686], space: [814, 686], out: [1000, 686],
   };
   const worldSize = { w: 1200, h: 940 };
   const modRefs = { mods: {}, leds: {}, lcd: {}, seqmini: null, meters: [], stepCells: [] };
@@ -1684,7 +1835,7 @@
   function jackHint(id) {
     const [m, r, p] = id.split(':');
     if (PART_INDEX[m] !== undefined) {
-      const n = PART_MODULE[m];
+      const n = pname(m);
       if (r === 'env') return `ENV ${n} — enveloppe d’activité de la voie. Glissez vers une entrée MOD pour moduler.`;
       if (r === 'mod') return `MOD ${n} — reçoit une enveloppe : ${modEffect(m)}.`;
       if (r === 'trig') return `TRIG ${n} — déclenchements du séquenceur (retirer le câble coupe la voie).`;
@@ -1692,14 +1843,14 @@
       if (r === 'out') return `OUT ${n} — audio vers la tranche ${PART_INDEX[m] + 1} du mix (retirer le câble met la voie hors circuit).`;
     }
     if (m === 'seq') {
-      if (r === 'g') return `GATE ${PART_MODULE[p]} — déclenche la voie ${PART_MODULE[p]}.`;
-      if (r === 'cv') return `${p === 'pad' ? 'CHD' : 'CV'} ${PART_MODULE[p]} — notes de la voie ${PART_MODULE[p]}.`;
+      if (r === 'g') return `GATE ${pname(p)} — déclenche la voie ${pname(p)}.`;
+      if (r === 'cv') return `${p === 'pad' ? 'CHD' : 'CV'} ${pname(p)} — notes de la voie ${pname(p)}.`;
       if (r === 'clk') return 'CLK — horloge en doubles-croches.';
       if (r === 'rst') return 'RST — remise à zéro à chaque mesure.';
     }
     if (m === 'clock') return r === 'reset' ? 'RST — remise à zéro de l’horloge.' : `Sortie d’horloge ${r === 's16' ? 'double-croche' : (r === 'q' ? 'noire' : 'mesure')}.`;
     if (m === 'mix') {
-      if (r === 'in') return `Entrée ${PART_INDEX[p] + 1} du mix — audio de ${PART_MODULE[p]}.`;
+      if (r === 'in') return `Entrée ${PART_INDEX[p] + 1} du mix — audio de ${pname(p)}.`;
       if (r === 'main') return 'MAIN — somme des six voies vers le drive.';
       if (r === 'send') return 'SEND — départ d’effets vers le tape delay.';
     }
@@ -1716,6 +1867,11 @@
 
   function bayHtml(ins, outs) {
     return `<div class="mod-bay"><div class="bay-group ins">${ins.map(([id, l]) => jackHtml(id, l, 'in')).join('')}</div>${outs.length ? `<div class="bay-group outs">${outs.map(([id, l]) => jackHtml(id, l, 'out')).join('')}</div>` : ''}</div>`;
+  }
+
+  function modelSelHtml(part, ftype) {
+    const seg = ftype ? `<span class="seg-mini mm-filter" title="Type de filtre">${FILTER_TYPES.map((f, i) => `<button type="button" class="mbtn" data-act="ftype" data-part="${part}" data-ftype="${i}">${f}</button>`).join('')}</span>` : '';
+    return `<div class="mod-model"><span class="mm-sel"><button type="button" class="mbtn mm-arrow prev" data-act="model" data-part="${part}" data-dir="-1" aria-label="Modèle précédent"></button><span class="mm-name" data-model-name="${part}">—</span><button type="button" class="mbtn mm-arrow next" data-act="model" data-part="${part}" data-dir="1" aria-label="Modèle suivant"></button></span><span class="mm-idx" data-model-idx="${part}"></span>${seg}</div>`;
   }
 
   function moduleHtml(def) {
@@ -1737,7 +1893,7 @@
     } else if (part === 'kick' || part === 'clap' || part === 'hat') {
       const pdef = PARTS[PART_INDEX[part]];
       const prim = PRIMARY_KNOB[part];
-      body = `<div class="mod-row center">${knobHtml(`p:${part}:${prim}`, 'lg', 'orange')}</div>
+      body = `${modelSelHtml(part, false)}<div class="mod-row center">${knobHtml(`p:${part}:${prim}`, 'lg', 'orange')}</div>
         <div class="mod-row">${pdef.knobs.filter((k) => k.key !== prim).map((k) => knobHtml(`p:${part}:${k.key}`, 'md')).join('')}</div>`;
       ins = [[`${part}:trig`, 'TRIG'], [`${part}:mod`, 'MOD']];
       outs = [[`${part}:env`, 'ENV'], [`${part}:out`, 'OUT']];
@@ -1745,23 +1901,23 @@
       const head = part === 'bass'
         ? '<div class="led7"><span data-note="bass">- - -</span><small data-wave="bass">SAW</small></div>'
         : '<div class="lcd" data-lcd="lead">—</div>';
-      body = `${head}
+      body = `${modelSelHtml(part, true)}${head}
         <div class="mod-row">${knobHtml(`p:${part}:cutoff`, 'lg', 'orange')}${knobHtml(`p:${part}:res`, 'md')}${knobHtml(`p:${part}:env`, 'md')}</div>
-        <div class="mod-row split">${knobHtml(`p:${part}:decay`, 'sm')}${knobHtml(`p:${part}:gate`, 'sm')}<span class="seg-mini" title="Forme d’onde">${WAVES.map((w, i) => `<button type="button" class="mbtn" data-act="wave" data-part="${part}" data-wave="${i}">${w}</button>`).join('')}</span></div>`;
+        <div class="mod-row split">${knobHtml(`p:${part}:decay`, 'sm')}${knobHtml(`p:${part}:gate`, 'sm')}<span class="mm-slot"><span class="seg-mini mm-waves" title="Forme d’onde">${WAVES.map((w, i) => `<button type="button" class="mbtn" data-act="wave" data-part="${part}" data-wave="${i}">${w}</button>`).join('')}</span><span class="mm-timbre">${knobHtml(`p:${part}:color`, 'sm')}</span></span></div>`;
       ins = [[`${part}:trig`, 'TRIG'], [`${part}:cv`, 'CV'], [`${part}:mod`, 'MOD']];
       outs = [[`${part}:env`, 'ENV'], [`${part}:out`, 'OUT']];
     } else if (part === 'pad') {
-      body = `<div class="lcd" data-lcd="pad">—</div>
+      body = `${modelSelHtml('pad', false)}<div class="lcd" data-lcd="pad">—</div>
         <div class="mod-row">${knobHtml('p:pad:cutoff', 'lg', 'orange')}${knobHtml('p:pad:attack', 'md')}${knobHtml('p:pad:release', 'md')}</div>
-        <div class="mod-row split">${knobHtml('p:pad:detune', 'sm')}${knobHtml('p:pad:gate', 'sm')}</div>`;
+        <div class="mod-row split">${knobHtml('p:pad:detune', 'sm')}${knobHtml('p:pad:gate', 'sm')}<span class="mm-timbre">${knobHtml('p:pad:color', 'sm')}</span></div>`;
       ins = [['pad:trig', 'TRIG'], ['pad:cv', 'CHD'], ['pad:mod', 'MOD']];
       outs = [['pad:env', 'ENV'], ['pad:out', 'OUT']];
     } else if (def.id === 'mix') {
-      body = `<div class="mix-strips">${PARTS.map((p, i) => `<div class="mix-ch" data-mixch="${p.id}" style="--c:${PART_COLORS[p.id]}"><span class="mix-ch-head"><i></i>${i + 1} ${PART_LETTER[p.id]}</span><div class="mix-ch-row">${knobHtml(`m:${p.id}:gain`, 'md', 'dark', 'LVL')}<span class="mtr" data-meter="${p.id}"><i></i></span></div>${knobHtml(`m:${p.id}:pan`, 'sm', 'dark', 'PAN')}<span class="mix-ch-btns"><button type="button" class="mbtn" data-act="mute" data-part="${p.id}" title="Couper ${PART_MODULE[p.id]}">M</button><button type="button" class="mbtn solo" data-act="solo" data-part="${p.id}" title="Solo ${PART_MODULE[p.id]}">S</button></span></div>`).join('')}</div>`;
+      body = `<div class="mix-strips">${PARTS.map((p, i) => `<div class="mix-ch" data-mixch="${p.id}" style="--c:${PART_COLORS[p.id]}"><span class="mix-ch-head"><i></i>${i + 1} ${PART_LETTER[p.id]}</span><div class="mix-ch-row">${knobHtml(`m:${p.id}:gain`, 'md', 'dark', 'LVL')}<span class="mtr" data-meter="${p.id}"><i></i></span></div>${knobHtml(`m:${p.id}:pan`, 'sm', 'dark', 'PAN')}<span class="mix-ch-btns"><button type="button" class="mbtn" data-act="mute" data-part="${p.id}" title="Couper ${pname(p.id)}">M</button><button type="button" class="mbtn solo" data-act="solo" data-part="${p.id}" title="Solo ${pname(p.id)}">S</button></span></div>`).join('')}</div>`;
       ins = PARTS.map((p, i) => [`mix:in:${p.id}`, String(i + 1)]);
       outs = [['mix:main', 'MAIN'], ['mix:send', 'SEND']];
     } else if (def.id === 'drive') {
-      body = `<div class="lcd" data-lcd="drive">SOFT CLIP</div><div class="mod-row center">${knobHtml('fx:drive', 'lg', 'orange')}</div>`;
+      body = `<div class="lcd" data-lcd="drive">SOFT CLIP</div><div class="mod-row center">${knobHtml('fx:drive', 'lg', 'orange')}</div><div class="mod-row center">${knobHtml('fx:crush', 'sm', 'dark', 'CRUSH')}</div>`;
       ins = [['drive:in', 'IN'], ['drive:ret', 'RET']];
       outs = [['drive:out', 'OUT']];
     } else if (def.id === 'delay') {
@@ -1779,7 +1935,7 @@
     const [x, y] = layoutOf(def.id);
     const badges = part ? '<span class="mod-badge b-mute">MUTE</span><span class="mod-badge b-lock">LOCK</span>' : '';
     return `<article class="mod mod-${def.id}${def.dark ? ' mod-dark' : ''}" data-mod="${def.id}"${part ? ` data-part="${part}"` : ''} style="left:${x}px;top:${y}px;width:${def.w}px;height:${MOD_H}px">
-      <header class="mod-head"><span class="mod-brand">M-${pad2(MODULE_DEFS.indexOf(def) + 1)}</span><span class="mod-title">//${def.title.toUpperCase()}_</span>${badges}<span class="mod-led" data-led="${def.id}"></span></header>
+      <header class="mod-head"><span class="mod-brand">M-${pad2(MODULE_DEFS.indexOf(def) + 1)}</span><span class="mod-title"${part ? ` data-mod-title="${part}"` : ''}>//${(part ? pname(part) : def.title).toUpperCase()}_</span>${badges}<span class="mod-led" data-led="${def.id}"></span></header>
       <div class="mod-body">${body}</div>
       ${bayHtml(ins, outs)}
       <footer class="mod-foot"><span class="mod-code" aria-hidden="true"></span>MW/SYS · ${def.id.toUpperCase()}</footer>
@@ -1872,11 +2028,15 @@
     const L = modRefs.lcd;
     if (L.clock) L.clock.innerHTML = `${state.bpm} BPM<small>SWING ${Math.round((Number(state.swing) || 0) * 100)} % · 4/4</small>`;
     if (L.seq) L.seq.textContent = `${keyLabel()} · motif ${editPattern} · 16 pas`;
-    const bw = Math.round(Number(state.parts.bass.params.wave) || 0) % 3;
-    const lw = Math.round(Number(state.parts.lead.params.wave) || 0) % 3;
+    const voiceTag = (id) => {
+      const m = modelOf(id);
+      if (m === 0) return WAVES[(Math.round(Number(state.parts[id].params.wave) || 0) % 4 + 4) % 4];
+      return MODELS[id][m].name.toUpperCase();
+    };
+    const ft = (id) => FILTER_TYPES[(Math.round(Number(state.parts[id].params.ftype) || 0) % 3 + 3) % 3];
     const bassWave = modRefs.mods.bass && $('[data-wave="bass"]', modRefs.mods.bass);
-    if (bassWave && bassWave.tagName === 'SMALL') bassWave.textContent = WAVES[bw];
-    if (L.lead) L.lead.innerHTML = `${WAVES[lw]} · ${lastNote.lead || noteName(state.parts.lead.root)}<small>MONO · FILTRE 2 PÔLES</small>`;
+    if (bassWave && bassWave.tagName === 'SMALL') bassWave.textContent = `${voiceTag('bass')} · ${ft('bass')}`;
+    if (L.lead) L.lead.innerHTML = `${voiceTag('lead')} · ${lastNote.lead || noteName(state.parts.lead.root)}<small>MONO · ${FILTER_NAMES[['LP', 'BP', 'HP'].indexOf(ft('lead'))].toUpperCase()} 2 PÔLES</small>`;
     if (L.pad) {
       const labels = [];
       for (const cell of state.parts.pad.steps) {
@@ -1888,7 +2048,7 @@
       L.pad.innerHTML = `${labels.slice(0, 4).join(' · ') || 'AUCUN ACCORD'}<small>${lastNote.pad ? 'JOUE ' + lastNote.pad : keyLabel()}</small>`;
     }
     if (L.delay) L.delay.innerHTML = `1/8. PING-PONG<small>${Math.round((0.75 * 60000) / state.bpm)} MS · ${Math.round(state.fx.delay * 100)} %</small>`;
-    if (L.drive) L.drive.innerHTML = `SOFT CLIP<small>${Math.round(state.fx.drive * 100)} %</small>`;
+    if (L.drive) L.drive.innerHTML = `${state.fx.crush > 0.01 ? 'CLIP + CRUSH' : 'SOFT CLIP'}<small>${Math.round(state.fx.drive * 100)} %${state.fx.crush > 0.01 ? ' · ' + Math.round(state.fx.crush * 100) + ' %' : ''}</small>`;
     const note = modRefs.mods.bass && $('[data-note="bass"]', modRefs.mods.bass);
     if (note) note.textContent = lastNote.bass || noteName(state.parts.bass.root);
   }
@@ -1903,7 +2063,7 @@
       const beats = [0, 1, 2, 3].map((b) => `<span class="sqm-beat">${[0, 1, 2, 3].map((k) => {
         const i = b * 4 + k;
         const c = steps[i];
-        return `<button type="button" class="sqm-cell${c.on ? ' on' : ''}${c.on && c.accent ? ' acc' : ''}" data-part="${p.id}" data-step="${i}" aria-label="${PART_MODULE[p.id]} pas ${i + 1}"></button>`;
+        return `<button type="button" class="sqm-cell${c.on ? ' on' : ''}${c.on && c.accent ? ' acc' : ''}" data-part="${p.id}" data-step="${i}" aria-label="${pname(p.id)} pas ${i + 1}"></button>`;
       }).join('')}</span>`).join('');
       return `<div class="sqm-row${isAudible(p.id, anySolo) ? '' : ' off'}" style="--c:${PART_COLORS[p.id]}"><span class="sqm-lab">${PART_LETTER[p.id]}</span>${beats}</div>`;
     }).join('');
@@ -1919,9 +2079,21 @@
       el.classList.toggle('off', !st.active);
       el.classList.toggle('muted', st.active && (st.muted || (anySolo && !st.solo)));
       el.classList.toggle('locked', !!st.locked);
+      const m = modelOf(p.id);
+      const info = MODELS[p.id][m];
+      const title = $('[data-mod-title]', el);
+      if (title) title.textContent = `//${pname(p.id).toUpperCase()}_`;
+      const mn = $('[data-model-name]', el);
+      if (mn) mn.textContent = info.name.toUpperCase();
+      const mi = $('[data-model-idx]', el);
+      if (mi) mi.textContent = `${m + 1}/${MODELS[p.id].length}`;
+      el.classList.toggle('model-base', m === 0);
+      el.classList.toggle('no-timbre', !info.timbre);
       if (p.id === 'bass' || p.id === 'lead') {
-        const w = Math.round(Number(st.params.wave) || 0) % 3;
+        const w = (Math.round(Number(st.params.wave) || 0) % 4 + 4) % 4;
         for (const b of $$('[data-act="wave"]', el)) b.classList.toggle('on', Number(b.dataset.wave) === w);
+        const f = (Math.round(Number(st.params.ftype) || 0) % 3 + 3) % 3;
+        for (const b of $$('[data-act="ftype"]', el)) b.classList.toggle('on', Number(b.dataset.ftype) === f);
       }
       const ch = modRefs.mods.mix && $(`[data-mixch="${p.id}"]`, modRefs.mods.mix);
       if (ch) {
@@ -1990,10 +2162,10 @@
     const [fm, fr] = c.from.split(':');
     const [tm] = c.to.split(':');
     switch (c.kind) {
-      case 'mod': return [`${PART_MODULE[fm]} ENV → ${PART_MODULE[tm]} MOD`, CABLE_FX_TEXT[tm]];
-      case 'gate': return [`seq G·${PART_LETTER[c.part]} → ${PART_MODULE[c.part]} TRIG`, 'retirer = couper la voie'];
-      case 'audio': return [`${PART_MODULE[c.part]} OUT → mix ${PART_INDEX[c.part] + 1}`, 'retirer = voie hors circuit'];
-      case 'cv': return [`seq ${c.part === 'pad' ? 'CHD' : 'CV'} → ${PART_MODULE[c.part]}`, 'hauteur des notes (fixe)'];
+      case 'mod': return [`${pname(fm)} ENV → ${pname(tm)} MOD`, CABLE_FX_TEXT[tm]];
+      case 'gate': return [`seq G·${PART_LETTER[c.part]} → ${pname(c.part)} TRIG`, 'retirer = couper la voie'];
+      case 'audio': return [`${pname(c.part)} OUT → mix ${PART_INDEX[c.part] + 1}`, 'retirer = voie hors circuit'];
+      case 'cv': return [`seq ${c.part === 'pad' ? 'CHD' : 'CV'} → ${pname(c.part)}`, 'hauteur des notes (fixe)'];
       case 'clock': return [fr === 'bar' ? 'clock BAR → seq RST' : 'clock 1/16 → seq CLK', 'horloge (fixe)'];
       default: {
         const name = (m) => (MODULE_BY_ID[m] ? MODULE_BY_ID[m].title : m);
@@ -2148,14 +2320,14 @@
       if (!state.exclude.includes(c.part)) state.exclude.push(c.part);
       syncUi();
       scheduleRender({ delay: 30 });
-      toast(`${PART_MODULE[c.part]} hors circuit. Rebranchez OUT → mix ${PART_INDEX[c.part] + 1} pour la réactiver.`, 3200);
+      toast(`${pname(c.part)} hors circuit. Rebranchez OUT → mix ${PART_INDEX[c.part] + 1} pour la réactiver.`, 3200);
     } else if (c.kind === 'gate') {
       pushUndo();
       state.parts[c.part].muted = true;
       state.parts[c.part].solo = false;
       syncUi();
       scheduleRender({ delay: 30 });
-      toast(`${PART_MODULE[c.part]} coupé : plus de gate. Rebranchez G·${PART_LETTER[c.part]} → TRIG pour l’entendre.`, 3200);
+      toast(`${pname(c.part)} coupé : plus de gate. Rebranchez G·${PART_LETTER[c.part]} → TRIG pour l’entendre.`, 3200);
     } else {
       toast('Câble fixe : horloge, CV et bus d’effets sont gérés par le moteur.', 2600);
       requestCables();
@@ -2215,7 +2387,7 @@
     patchSel = null;
     syncUi();
     scheduleRender({ delay: 30 });
-    toast(`Câble ${PART_MODULE[fromPart]} ENV → ${PART_MODULE[toPart]} MOD : ${CABLE_FX_TEXT[toPart]}.`);
+    toast(`Câble ${pname(fromPart)} ENV → ${pname(toPart)} MOD : ${CABLE_FX_TEXT[toPart]}.`);
     return true;
   }
 
@@ -2232,7 +2404,7 @@
     selCable = null;
     syncUi();
     scheduleRender({ delay: 30 });
-    toast(`Câble ${PART_MODULE[PARTS[a].id]} → ${PART_MODULE[PARTS[b].id]} retiré.`);
+    toast(`Câble ${pname(PARTS[a].id)} → ${pname(PARTS[b].id)} retiré.`);
   }
 
   function connectJacks(a, b) {
@@ -2261,7 +2433,7 @@
     }
     if (fr === 'out' && tm === 'mix' && tr === 'in' && PART_INDEX[fm] !== undefined) {
       if (fm !== tp) {
-        toast(`Chaque voix a sa tranche : branchez ${PART_MODULE[fm]} OUT sur l’entrée ${PART_INDEX[fm] + 1} du mix.`, 3000);
+        toast(`Chaque voix a sa tranche : branchez ${pname(fm)} OUT sur l’entrée ${PART_INDEX[fm] + 1} du mix.`, 3000);
       } else if (state.parts[fm].active) {
         toast('Ce câble est déjà branché.', 2000);
       } else {
@@ -2269,14 +2441,14 @@
         activatePart(fm);
         syncUi();
         scheduleRender({ delay: 30 });
-        toast(`${PART_MODULE[fm]} de retour dans le circuit.`);
+        toast(`${pname(fm)} de retour dans le circuit.`);
       }
       updatePatchUi();
       return;
     }
     if (fm === 'seq' && fr === 'g' && tr === 'trig' && PART_INDEX[tm] !== undefined) {
       if (fp !== tm) {
-        toast(`La piste G·${PART_LETTER[fp]} pilote ${PART_MODULE[fp]} : branchez-la sur TRIG de ${PART_MODULE[fp]}.`, 3000);
+        toast(`La piste G·${PART_LETTER[fp]} pilote ${pname(fp)} : branchez-la sur TRIG de ${pname(fp)}.`, 3000);
       } else if (state.parts[tm].active && !state.parts[tm].muted) {
         toast('Ce câble est déjà branché.', 2000);
       } else {
@@ -2285,7 +2457,7 @@
         state.parts[tm].muted = false;
         syncUi();
         scheduleRender({ delay: 30 });
-        toast(`${PART_MODULE[tm]} reçoit de nouveau ses gates.`);
+        toast(`${pname(tm)} reçoit de nouveau ses gates.`);
       }
       updatePatchUi();
       return;
@@ -2328,7 +2500,7 @@
       const B = PARTS[b];
       if (!A || !B) return '';
       const key = `${A.id}:env>${B.id}:mod`;
-      return `<div class="cable-row${selCable === key ? ' sel' : ''}" data-cable="${i}" data-key="${key}" style="--c:${MOD_COLORS[i % MOD_COLORS.length]}"><span class="cable-num">${pad2(i + 1)}</span><span class="cable-sw"></span><span class="cable-path">${PART_MODULE[A.id]} ENV<span>→</span>${PART_MODULE[B.id]} MOD</span><span class="cable-fx">${CABLE_FX_TEXT[B.id]}</span><button type="button" class="cable-del" data-del="${i}" title="Retirer ce câble" aria-label="Retirer le câble ${PART_MODULE[A.id]} vers ${PART_MODULE[B.id]}"><svg class="ic"><use href="#i-x"/></svg></button></div>`;
+      return `<div class="cable-row${selCable === key ? ' sel' : ''}" data-cable="${i}" data-key="${key}" style="--c:${MOD_COLORS[i % MOD_COLORS.length]}"><span class="cable-num">${pad2(i + 1)}</span><span class="cable-sw"></span><span class="cable-path">${pname(A.id)} ENV<span>→</span>${pname(B.id)} MOD</span><span class="cable-fx">${CABLE_FX_TEXT[B.id]}</span><button type="button" class="cable-del" data-del="${i}" title="Retirer ce câble" aria-label="Retirer le câble ${pname(A.id)} vers ${pname(B.id)}"><svg class="ic"><use href="#i-x"/></svg></button></div>`;
     }).join('') + summary;
   }
 
@@ -2380,7 +2552,7 @@
   function renderPartChips() {
     els.partChips.innerHTML = PARTS.map((p) => {
       const st = state.parts[p.id];
-      return `<button type="button" class="pchip${st.active ? ' on' : ''}${st.active && st.muted ? ' muted' : ''}" data-part="${p.id}" style="--c:${PART_COLORS[p.id]}" aria-pressed="${st.active ? 'true' : 'false'}" title="${st.active ? 'Retirer' : 'Ajouter'} ${PART_TITLE[p.id]} (module ${PART_MODULE[p.id]})${st.locked ? ' — verrouillé' : ''}"><i></i>${PART_TITLE[p.id]}${st.locked ? '<svg class="ic"><use href="#i-lock"/></svg>' : ''}</button>`;
+      return `<button type="button" class="pchip${st.active ? ' on' : ''}${st.active && st.muted ? ' muted' : ''}" data-part="${p.id}" style="--c:${PART_COLORS[p.id]}" aria-pressed="${st.active ? 'true' : 'false'}" title="${st.active ? 'Retirer' : 'Ajouter'} ${PART_TITLE[p.id]} (module ${pname(p.id)})${st.locked ? ' — verrouillé' : ''}"><i></i>${PART_TITLE[p.id]}${st.locked ? '<svg class="ic"><use href="#i-lock"/></svg>' : ''}</button>`;
     }).join('');
   }
 
@@ -2475,7 +2647,7 @@
   function partAction(id, act) {
     const st = state.parts[id];
     if (!st) return;
-    const name = PART_MODULE[id];
+    const name = pname(id);
     if (act === 'reroll') {
       if (st.locked) {
         toast(`${name} est verrouillé : déverrouillez-le d’abord.`, 2400);
@@ -2604,9 +2776,9 @@
   }
 
   function partButtons(id, st, withExtra = true) {
-    let html = `<button type="button" class="mini${st.muted ? ' on' : ''}" data-act="mute" data-part="${id}" aria-pressed="${st.muted ? 'true' : 'false'}" title="Couper ${PART_MODULE[id]}">M</button><button type="button" class="mini solo${st.solo ? ' on' : ''}" data-act="solo" data-part="${id}" aria-pressed="${st.solo ? 'true' : 'false'}" title="Solo ${PART_MODULE[id]}">S</button>`;
+    let html = `<button type="button" class="mini${st.muted ? ' on' : ''}" data-act="mute" data-part="${id}" aria-pressed="${st.muted ? 'true' : 'false'}" title="Couper ${pname(id)}">M</button><button type="button" class="mini solo${st.solo ? ' on' : ''}" data-act="solo" data-part="${id}" aria-pressed="${st.solo ? 'true' : 'false'}" title="Solo ${pname(id)}">S</button>`;
     if (withExtra) {
-      html += `<button type="button" class="mini lock${st.locked ? ' on' : ''}" data-act="lock" data-part="${id}" aria-pressed="${st.locked ? 'true' : 'false'}" title="${st.locked ? 'Déverrouiller' : 'Verrouiller'} ${PART_MODULE[id]}"><svg class="ic"><use href="#i-lock"/></svg></button><button type="button" class="mini reroll" data-act="reroll" data-part="${id}" title="Relancer seulement ${PART_MODULE[id]}"><svg class="ic"><use href="#i-reroll"/></svg></button>`;
+      html += `<button type="button" class="mini lock${st.locked ? ' on' : ''}" data-act="lock" data-part="${id}" aria-pressed="${st.locked ? 'true' : 'false'}" title="${st.locked ? 'Déverrouiller' : 'Verrouiller'} ${pname(id)}"><svg class="ic"><use href="#i-lock"/></svg></button><button type="button" class="mini reroll" data-act="reroll" data-part="${id}" title="Relancer seulement ${pname(id)}"><svg class="ic"><use href="#i-reroll"/></svg></button>`;
     }
     return html;
   }
@@ -2632,7 +2804,7 @@
           if (p.id === 'bass' || p.id === 'lead') label = noteName(st.root + cell.note);
           else if (p.id === 'pad' && Array.isArray(cell.chord) && cell.chord.length) label = chordLabel(cell.chord, st.root);
         }
-        return `<button type="button" class="${cls}" data-part="${p.id}" data-step="${i}" aria-pressed="${cell.on ? 'true' : 'false'}" aria-label="${PART_MODULE[p.id]}, motif ${editPattern}, pas ${i + 1}${cell.on ? ', actif' : ', vide'}">${label}</button>`;
+        return `<button type="button" class="${cls}" data-part="${p.id}" data-step="${i}" aria-pressed="${cell.on ? 'true' : 'false'}" aria-label="${pname(p.id)}, motif ${editPattern}, pas ${i + 1}${cell.on ? ', actif' : ', vide'}">${label}</button>`;
       }).join('')}</div>`).join('');
       html += `<div class="sq-row${isAudible(p.id, anySolo) ? '' : ' off'}" data-part="${p.id}" style="--c:${PART_COLORS[p.id]}"><div class="sq-head"><span class="sq-sw"></span><span class="sq-name">${PART_TITLE[p.id]}${editPattern === 'B' ? ' · B' : ''}</span><span class="sq-btns">${partButtons(p.id, st)}</span></div><div class="sq-steps">${beats}</div></div>`;
     }
@@ -2649,8 +2821,8 @@
       const cell = st && patternSteps(st)[selectedStep.step];
       if (cell) {
         els.keysNote.textContent = cell.on
-          ? `${PART_MODULE[selectedStep.part]} · pas ${selectedStep.step + 1} · ${noteName(st.root + (cell.note | 0))} — touchez une note`
-          : `${PART_MODULE[selectedStep.part]} · pas ${selectedStep.step + 1} vide — activez-le pour écrire`;
+          ? `${pname(selectedStep.part)} · pas ${selectedStep.step + 1} · ${noteName(st.root + (cell.note | 0))} — touchez une note`
+          : `${pname(selectedStep.part)} · pas ${selectedStep.step + 1} vide — activez-le pour écrire`;
         return;
       }
     }
@@ -2698,11 +2870,11 @@
       const cells = Array.from({ length: bars }, (_, i) => {
         const val = st.active ? clamp(Math.round(Number(row[i] ?? 1)), 0, 2) : 0;
         if (val === 0) {
-          return `<button type="button" class="clip off" data-part="${p.id}" data-bar="${i}" aria-label="${PART_MODULE[p.id]}, mesure ${i + 1} : vide"><span class="clip-tag">·</span></button>`;
+          return `<button type="button" class="clip off" data-part="${p.id}" data-bar="${i}" aria-label="${pname(p.id)}, mesure ${i + 1} : vide"><span class="clip-tag">·</span></button>`;
         }
         const steps = val === 2 ? (st.stepsB || st.steps) : st.steps;
         const mini = steps.map((c) => `<i${c.on ? ' class="on"' : ''}></i>`).join('');
-        return `<button type="button" class="clip ${val === 2 ? 'b' : 'a'}" data-part="${p.id}" data-bar="${i}" aria-label="${PART_MODULE[p.id]}, mesure ${i + 1} : motif ${val === 2 ? 'B' : 'A'}"><span class="clip-tag">${PART_MODULE[p.id]} · ${val === 2 ? 'B' : 'A'}</span><span class="clip-mini">${mini}</span></button>`;
+        return `<button type="button" class="clip ${val === 2 ? 'b' : 'a'}" data-part="${p.id}" data-bar="${i}" aria-label="${pname(p.id)}, mesure ${i + 1} : motif ${val === 2 ? 'B' : 'A'}"><span class="clip-tag">${pname(p.id)} · ${val === 2 ? 'B' : 'A'}</span><span class="clip-mini">${mini}</span></button>`;
       }).join('');
       html += `<div class="ar-row${isAudible(p.id, anySolo) ? '' : ' off'}" data-part="${p.id}" style="--c:${PART_COLORS[p.id]}"><div class="ar-track"><span class="sq-sw"></span><span class="sq-name">${PART_TITLE[p.id]}</span><span class="sq-btns">${partButtons(p.id, st, false)}</span></div><div class="ar-cells">${cells}</div></div>`;
     }
@@ -2728,7 +2900,7 @@
       const st = state.parts[p.id];
       return `<div class="strip${isAudible(p.id, anySolo) ? '' : ' off'}" data-part="${p.id}" style="--c:${PART_COLORS[p.id]}"><div class="strip-name"><i></i>${PART_TITLE[p.id]}</div><div class="strip-db" data-ctl-text="m:${p.id}:gain"></div>${faderHtml(`m:${p.id}:gain`, `f-${p.id}`)}${knobHtml(`m:${p.id}:pan`, 'sm', 'dark', 'PAN')}<div class="strip-btns">${partButtons(p.id, st, false)}</div><div class="strip-num">${i + 1}</div></div>`;
     }).join('');
-    const bus = `<div class="strip bus"><div class="strip-name">Bus FX</div>${knobHtml('fx:drive', 'md', 'dark', 'DRIVE')}${knobHtml('fx:delay', 'md', 'dark', 'DELAY')}${knobHtml('fx:space', 'md', 'dark', 'SPACE')}<div class="strip-num bus">FX</div></div>`;
+    const bus = `<div class="strip bus"><div class="strip-name">Bus FX</div><div class="bus-knobs">${knobHtml('fx:drive', 'md', 'dark', 'DRIVE')}${knobHtml('fx:delay', 'md', 'dark', 'DELAY')}${knobHtml('fx:space', 'md', 'dark', 'SPACE')}${knobHtml('fx:crush', 'md', 'dark', 'CRUSH')}</div><div class="strip-num bus">FX</div></div>`;
     const master = `<div class="strip master"><div class="strip-name">Master</div><div class="strip-db" data-ctl-text="fx:master"></div>${faderHtml('fx:master', 'L', true)}<div class="strip-num bus">ST</div></div>`;
     els.mixList.innerHTML = strips + bus + master;
     refreshMeterEls();
@@ -3160,7 +3332,7 @@
     setTimeout(() => el.classList.remove('flash'), 1400);
     tracePart = id;
     updateTraceUi();
-    setInspector(`SOURCE : ${def.title.toUpperCase()} — clic droit à nouveau sur le module pour arrêter le suivi.`);
+    setInspector(`SOURCE : ${(def.part ? pname(def.part) : def.title).toUpperCase()} — clic droit à nouveau sur le module pour arrêter le suivi.`);
   }
 
   // Banque : racks prêts, toujours le même son (style + graine fixes).
@@ -4008,6 +4180,19 @@
     }
   }
 
+  function doSounds() {
+    try {
+      rerollSounds();
+      syncUi();
+      scheduleRender({ restart: false, delay: 0 });
+      const list = PARTS.filter((p) => state.parts[p.id].active && !state.parts[p.id].locked).map((p) => modelInfo(p.id).name).join(' · ');
+      toast(`Sons relancés : ${list}.`, 2600);
+    } catch (err) {
+      console.error(err);
+      toast('Action impossible : ' + err.message, 3200);
+    }
+  }
+
   function rerollPartUi(partId) {
     try {
       rerollPart(partId);
@@ -4677,7 +4862,27 @@
         state.parts[id].params.wave = w;
         updateModules();
         scheduleRender({ delay: 30 });
-        setInspector(`${PART_MODULE[id]} : forme d’onde ${WAVES[w]}.`);
+        setInspector(`${pname(id)} : forme d’onde ${WAVES[w]}.`);
+      } else if (act === 'model') {
+        const id = btn.dataset.part;
+        const n = MODELS[id].length;
+        pushUndo();
+        state.parts[id].params.model = (modelOf(id) + Number(btn.dataset.dir) + n) % n;
+        if (!Number.isFinite(Number(state.parts[id].params.color))) state.parts[id].params.color = 0.5;
+        updateModules();
+        renderCableList();
+        scheduleRender({ delay: 30 });
+        const info = modelInfo(id);
+        setInspector(`${PART_TITLE[id]} · modèle ${modelOf(id) + 1}/${n} ${info.name.toUpperCase()} — ${info.hint}`);
+      } else if (act === 'ftype') {
+        const id = btn.dataset.part;
+        const f = Number(btn.dataset.ftype);
+        if (Math.round(Number(state.parts[id].params.ftype) || 0) === f) return;
+        pushUndo();
+        state.parts[id].params.ftype = f;
+        updateModules();
+        scheduleRender({ delay: 30 });
+        setInspector(`${pname(id)} : filtre ${FILTER_NAMES[f]}.`);
       } else if (act === 'mute' || act === 'solo') {
         partAction(btn.dataset.part, act);
       }
@@ -4880,7 +5085,7 @@
         pushUndo();
         cell.note = clamp(midi - st.root, -24, 36);
         auditionNote(midi, partId);
-        setInspector(`${PART_MODULE[partId]} · pas ${selectedStep.step + 1} réglé sur ${noteName(midi)}.`);
+        setInspector(`${pname(partId)} · pas ${selectedStep.step + 1} réglé sur ${noteName(midi)}.`);
         syncUi();
         scheduleRender({ delay: 70 });
       } else {
@@ -5051,6 +5256,7 @@
     els.randomBtn.addEventListener('click', () => randomizeStyle(resolvePickStyle()));
     els.variationBtn.addEventListener('click', doVariation);
     els.knobsBtn.addEventListener('click', doKnobs);
+    if (els.soundsBtn) els.soundsBtn.addEventListener('click', doSounds);
     els.undo.addEventListener('click', undoAction);
     els.clearBtn.addEventListener('click', clearRack);
     els.partChips.addEventListener('click', (e) => {
@@ -5133,6 +5339,7 @@
       if (key === 'r') { e.preventDefault(); randomizeStyle(resolvePickStyle()); }
       else if (key === 'v') { e.preventDefault(); doVariation(); }
       else if (key === 'k') { e.preventDefault(); doKnobs(); }
+      else if (key === 's') { e.preventDefault(); doSounds(); }
       else if (key === 'z') { e.preventDefault(); undoAction(); }
       else if (key === '+' || key === '=') { e.preventDefault(); setZoom((ui.zoom || 1) * 1.2); }
       else if (key === '-') { e.preventDefault(); setZoom((ui.zoom || 1) / 1.2); }

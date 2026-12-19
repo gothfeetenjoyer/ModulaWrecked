@@ -65,6 +65,7 @@ pub struct Fx {
     pub delay: f64,
     pub space: f64,
     pub master: f64,
+    pub crush: f64,
 }
 
 #[derive(Debug)]
@@ -220,6 +221,7 @@ pub fn parse_song(root: &Json) -> Result<Song, String> {
         delay: clampf(root.get("fx").map(|f| f.f("delay", 0.2)).unwrap_or(0.2), 0.0, 1.0),
         space: clampf(root.get("fx").map(|f| f.f("space", 0.15)).unwrap_or(0.15), 0.0, 1.0),
         master: clampf(root.get("fx").map(|f| f.f("master", 1.0)).unwrap_or(1.0), 0.0, 1.0),
+        crush: clampf(root.get("fx").map(|f| f.f("crush", 0.0)).unwrap_or(0.0), 0.0, 1.0),
     };
 
     Ok(Song {
@@ -308,12 +310,13 @@ fn poly_blep(t: f64, dt: f64) -> f64 {
     }
 }
 
-/// 0 = dent de scie, 1 = créneau, 2 = triangle.
+/// 0 = dent de scie, 1 = créneau, 2 = triangle, 3 = sinus.
 #[inline]
 fn osc(wave: u8, phase: f64, dt: f64) -> f64 {
     let p = phase - phase.floor();
     match wave {
         0 => 2.0 * p - 1.0 - poly_blep(p, dt),
+        3 => (TAU * p).sin(),
         1 => {
             let mut v = if p < 0.5 { 1.0 } else { -1.0 };
             v += poly_blep(p, dt);
@@ -368,28 +371,111 @@ fn event_start(step: usize, bar: usize, step_samples: f64, swing: f64, swung: bo
 }
 
 // ---------------------------------------------------------------------------
+// Modèles de son
+// ---------------------------------------------------------------------------
+//
+// Chaque voix a plusieurs modèles (paramètre « model ») et un bouton TIMBRE
+// (paramètre « color », 0 à 1). Le modèle 0 de chaque voix est le son
+// d'origine : un rack sans « model » sonne exactement comme avant.
+
+fn pmodel(p: &BTreeMap<String, f64>, count: u8) -> u8 {
+    let m = p.get("model").copied().unwrap_or(0.0).round();
+    if m.is_finite() && m >= 0.0 {
+        (m as i64).rem_euclid(count as i64) as u8
+    } else {
+        0
+    }
+}
+
+fn pcolor(p: &BTreeMap<String, f64>) -> f64 {
+    clampf(p.get("color").copied().unwrap_or(0.5), 0.0, 1.0)
+}
+
+/// Sinus rapide pour une phase en tours (précision ~0,1 %), utilisé par les
+/// nappes additives où des millions d'échantillons sont calculés.
+#[inline]
+fn fsin(p: f64) -> f64 {
+    // Partie fractionnaire sans appel à floor (plus rapide en natif).
+    let mut t = p - (p as i64) as f64;
+    if t < 0.0 {
+        t += 1.0;
+    }
+    let x = TAU * t - PI;
+    let y = (4.0 / PI) * x - (4.0 / (PI * PI)) * x * x.abs();
+    -(0.225 * (y * y.abs() - y) + y)
+}
+
+#[inline]
+fn wrap(p: &mut f64) {
+    if *p >= 1.0 {
+        *p -= p.floor();
+    }
+}
+
+// ---------------------------------------------------------------------------
 // Boîte à rythmes
 // ---------------------------------------------------------------------------
 
+/// Kick : 0 = 808 (sinus, chute de hauteur), 1 = 909 (attaque claquante),
+/// 2 = rumble (traîne grave saturée), 3 = hardkick (distorsion massive).
 fn render_kick(bus: &mut Bus, start: usize, step: &Step, p: &BTreeMap<String, f64>, seed: u64) {
     let pv = |k: &str, d: f64| p.get(k).copied().unwrap_or(d);
+    let model = pmodel(p, 4);
     let tune = pv("tune", 0.45);
     let decay = pv("decay", 0.45);
     let click = pv("click", 0.4);
     let drive = pv("drive", 0.3);
-
-    let base = 42.0 + 22.0 * tune;
     let acc = if step.accent { 1.10 } else { 1.0 };
-    let amp_tau = (0.13 + 0.42 * decay) * acc;
-    let len = (((amp_tau * 5.5) + 0.03) * SRF).min(2.2 * SRF) as usize;
-    let pitch_start = base * (2.3 + 2.0 * click + 0.25 * tune);
-    let pitch_tau = 0.032 * SRF;
-    let drive_gain = 1.0 + 2.6 * drive;
+
+    let (base, sweep, pitch_tau_s, amp_tau_s, drive_gain, click_amt, rumble) = match model {
+        1 => (
+            48.0 + 20.0 * tune,
+            3.6 + 2.4 * click,
+            0.016,
+            (0.09 + 0.30 * decay) * acc,
+            1.4 + 3.2 * drive,
+            0.9 * click + 0.15,
+            0.0,
+        ),
+        2 => (
+            40.0 + 18.0 * tune,
+            2.4 + 1.6 * click,
+            0.03,
+            (0.10 + 0.22 * decay) * acc,
+            1.0 + 2.0 * drive,
+            0.4 * click,
+            0.45 + 0.55 * decay,
+        ),
+        3 => (
+            46.0 + 22.0 * tune,
+            5.5 + 3.0 * click,
+            0.055,
+            (0.16 + 0.36 * decay) * acc,
+            5.0 + 11.0 * drive,
+            0.5 * click,
+            0.0,
+        ),
+        _ => (
+            42.0 + 22.0 * tune,
+            2.3 + 2.0 * click + 0.25 * tune,
+            0.032,
+            (0.13 + 0.42 * decay) * acc,
+            1.0 + 2.6 * drive,
+            0.5 * click,
+            0.0,
+        ),
+    };
+    let rumble_s = if rumble > 0.0 { 0.35 + 1.1 * rumble } else { 0.0 };
+    let len = ((((amp_tau_s * 5.5) + 0.03).max(rumble_s * 1.6) * SRF).min(2.6 * SRF)) as usize;
+    let pitch_start = base * sweep;
+    let pitch_tau = pitch_tau_s * SRF;
     let drive_norm = drive_gain.tanh();
 
     let mut phase = 0.0_f64;
     let mut rng = Rng::new(seed ^ 0x11);
     let mut click_hp = 0.0_f64;
+    let mut rum_lp = Svf::default();
+    let mut rum_bp = Svf::default();
     let mut out = vec![0.0_f64; len];
 
     for i in 0..len {
@@ -399,133 +485,346 @@ fn render_kick(bus: &mut Bus, start: usize, step: &Step, p: &BTreeMap<String, f6
         if phase >= 1.0 {
             phase -= 1.0;
         }
-        let amp = (1.0 - (-t / (0.0009 * SRF)).exp()) * (-t / (amp_tau * SRF)).exp();
-        let body = (TAU * phase).sin() * amp;
-        let click_sig = if click > 0.001 {
-            let n = rng.bipolar();
+        let amp = (1.0 - (-t / (0.0009 * SRF)).exp()) * (-t / (amp_tau_s * SRF)).exp();
+        let mut body = (TAU * phase).sin();
+        if model == 1 {
+            body += 0.18 * (2.0 * TAU * phase).sin();
+        }
+        body *= amp;
+        let n = rng.bipolar();
+        let click_sig = if click_amt > 0.001 {
             click_hp = n - click_hp * 0.7;
-            click_hp * click * 0.5 * (-t / (0.0024 * SRF)).exp()
+            let tau = if model == 1 { 0.004 } else { 0.0024 };
+            click_hp * click_amt * (-t / (tau * SRF)).exp()
         } else {
             0.0
         };
-        let raw = body + click_sig;
-        out[i] = ((raw * drive_gain).tanh() / drive_norm) * (1.0 - 0.12 * drive);
+        let mut raw = body + click_sig;
+        let mut y = match model {
+            3 => {
+                let x = raw * drive_gain;
+                let a = x.tanh();
+                let b = (x * 0.5 + 0.3).tanh() - 0.3_f64.tanh();
+                (0.75 * a + 0.35 * b) / drive_norm.max(0.5) * 0.82
+            }
+            _ => ((raw * drive_gain).tanh() / drive_norm) * (1.0 - 0.12 * drive),
+        };
+        if rumble > 0.0 {
+            // Traîne grave : bruit filtré accordé sur la fondamentale, saturé,
+            // qui gonfle juste après l'attaque.
+            let (lo, _, _) = rum_lp.tick(n, 160.0, 1.2);
+            let (_, band, _) = rum_bp.tick(lo, base * 1.02, 0.22);
+            let ts = t / SRF;
+            let swell = if ts < 0.05 {
+                ts / 0.05
+            } else {
+                (-(ts - 0.05) / (rumble_s * 0.45)).exp()
+            };
+            raw = (band * 7.0).tanh() * swell * 0.55 * rumble;
+            y += raw;
+        }
+        out[i] = y;
     }
     add_mono(bus, start, 0.92, 0.0, &out);
 }
 
+/// Clap : 0 = clap, 1 = snare, 2 = rim, 3 = tom.
 fn render_clap(bus: &mut Bus, start: usize, step: &Step, p: &BTreeMap<String, f64>, seed: u64) {
     let pv = |k: &str, d: f64| p.get(k).copied().unwrap_or(d);
+    let model = pmodel(p, 4);
     let body = pv("body", 0.2);
     let decay = pv("decay", 0.35);
     let tone = pv("tone", 0.55);
     let noise_amt = pv("noise", 0.8);
     let acc: f64 = if step.accent { 1.14 } else { 1.0 };
-
-    let tail_tau = (0.028 + 0.19 * decay) * SRF * acc.sqrt();
-    let burst_tau = 0.0035 * SRF;
-    let len = ((tail_tau * 4.8 + 0.036 * SRF).min(1.6 * SRF)) as usize;
-    let tone_hz = 650.0 + 2400.0 * tone;
-    let body_hz = 165.0 + 55.0 * body;
-    let body_tau = (0.028 + 0.055 * body) * SRF;
-
     let mut rng = Rng::new(seed ^ 0x22);
-    let mut bp = Svf::default();
-    let mut hp = Svf::default();
-    let mut out = vec![0.0_f64; len];
 
-    for i in 0..len {
-        let t = i as f64;
-        let mut pre = 0.0_f64;
-        for &b in &[0.0_f64, 0.011, 0.021] {
-            let bt = b * SRF;
-            if t >= bt {
-                pre += (-(t - bt) / burst_tau).exp();
+    match model {
+        1 => {
+            // Caisse claire : deux modes de peau + timbre de bruit.
+            let tail = (0.06 + 0.26 * decay) * SRF * acc.sqrt();
+            let skin_tau = (0.04 + 0.09 * body) * SRF;
+            let len = ((tail * 4.5).max(skin_tau * 5.0).min(1.4 * SRF)) as usize;
+            let f1 = 170.0 + 80.0 * body;
+            let f2 = f1 * 1.62;
+            let hp_hz = 1400.0 + 3600.0 * tone;
+            let mut hp = Svf::default();
+            let mut bp = Svf::default();
+            let (mut p1, mut p2) = (0.0_f64, 0.25_f64);
+            let mut out = vec![0.0_f64; len];
+            for i in 0..len {
+                let t = i as f64;
+                let bend = 1.0 + 0.6 * (-t / (0.008 * SRF)).exp();
+                p1 += f1 * bend / SRF;
+                p2 += f2 * bend / SRF;
+                wrap(&mut p1);
+                wrap(&mut p2);
+                let skin = ((TAU * p1).sin() + 0.55 * (TAU * p2).sin()) * (-t / skin_tau).exp();
+                let n = rng.bipolar();
+                let (_, _, hi) = hp.tick(n, hp_hz, 0.9);
+                let (_, band, _) = bp.tick(hi, hp_hz * 1.6, 1.3);
+                let wires = (hi * 0.6 + band * 0.7)
+                    * (1.0 - (-t / (0.0008 * SRF)).exp())
+                    * (-t / tail).exp()
+                    * (0.3 + 0.9 * noise_amt);
+                out[i] = ((skin * (0.45 + 0.5 * body) + wires) * 1.4).tanh() * 0.88 * acc;
             }
+            add_mono(bus, start, 0.43, -0.06, &out);
         }
-        let env = if t < 0.033 * SRF {
-            pre * 0.28
-        } else {
-            (-(t - 0.033 * SRF) / tail_tau).exp()
-        };
-
-        let n = rng.bipolar();
-        let (_, band, _) = bp.tick(n, tone_hz, 1.1);
-        let (_, _, hi) = hp.tick(band, tone_hz * 1.25, 0.9);
-
-        let body_env = (-t / body_tau).exp();
-        let bend = 1.0 + 0.5 * body * (-t / (0.012 * SRF)).exp();
-        let body_sig = (TAU * body_hz * t / SRF * bend).sin() * body_env;
-
-        let click_sig = if t < 0.003 * SRF {
-            n * (1.0 - t / (0.003 * SRF))
-        } else {
-            0.0
-        };
-
-        let raw = (band * 0.9 + hi * 0.35) * (0.35 + 0.65 * noise_amt) * env * 1.35
-            + body_sig * body * 0.95
-            + click_sig * 0.22;
-        out[i] = (raw * 1.5).tanh() * 0.85 * acc;
+        2 => {
+            // Rim / clave : impulsion très résonante et courte.
+            let tau = (0.006 + 0.05 * decay) * SRF;
+            let len = ((tau * 6.0).min(0.6 * SRF)) as usize;
+            let ring_hz = 1500.0 + 2200.0 * tone;
+            let wood_hz = 380.0 + 520.0 * body;
+            let mut res = Svf::default();
+            let mut wp = 0.0_f64;
+            let mut out = vec![0.0_f64; len];
+            for i in 0..len {
+                let t = i as f64;
+                let exc = if i < 24 { rng.bipolar() * (1.0 - t / 24.0) } else { 0.0 };
+                let (_, ring, _) = res.tick(exc * 6.0, ring_hz, 0.07);
+                wp += wood_hz / SRF;
+                wrap(&mut wp);
+                let wood = (TAU * wp).sin() * (-t / (tau * 0.8)).exp();
+                let hiss = rng.bipolar() * 0.25 * noise_amt * (-t / (0.004 * SRF)).exp();
+                out[i] = ((ring * 0.9 * (-t / tau).exp() + wood * 0.55 + hiss) * 1.3).tanh() * 0.9 * acc;
+            }
+            add_mono(bus, start, 1.12, -0.1, &out);
+        }
+        3 => {
+            // Tom : membrane accordée qui retombe.
+            let tau = (0.10 + 0.45 * decay) * SRF;
+            let len = ((tau * 5.0).min(2.0 * SRF)) as usize;
+            let f0 = 70.0 + 210.0 * tone;
+            let mut ph = 0.0_f64;
+            let mut ph2 = 0.0_f64;
+            let mut lp = Svf::default();
+            let mut out = vec![0.0_f64; len];
+            for i in 0..len {
+                let t = i as f64;
+                let bend = 1.0 + 0.7 * (-t / (0.045 * SRF)).exp();
+                ph += f0 * bend / SRF;
+                ph2 += f0 * 1.5 * bend / SRF;
+                wrap(&mut ph);
+                wrap(&mut ph2);
+                let env = (1.0 - (-t / (0.0012 * SRF)).exp()) * (-t / tau).exp();
+                let n = rng.bipolar();
+                let (lo, _, _) = lp.tick(n, 2600.0, 1.0);
+                let stick = lo * noise_amt * 0.6 * (-t / (0.006 * SRF)).exp();
+                let skin = (TAU * ph).sin() + body * 0.45 * (TAU * ph2).sin();
+                out[i] = ((skin * env + stick) * 1.25).tanh() * 0.9 * acc;
+            }
+            add_mono(bus, start, 0.34, 0.1, &out);
+        }
+        _ => {
+            let tail_tau = (0.028 + 0.19 * decay) * SRF * acc.sqrt();
+            let burst_tau = 0.0035 * SRF;
+            let len = ((tail_tau * 4.8 + 0.036 * SRF).min(1.6 * SRF)) as usize;
+            let tone_hz = 650.0 + 2400.0 * tone;
+            let body_hz = 165.0 + 55.0 * body;
+            let body_tau = (0.028 + 0.055 * body) * SRF;
+            let mut bp = Svf::default();
+            let mut hp = Svf::default();
+            let mut out = vec![0.0_f64; len];
+            for i in 0..len {
+                let t = i as f64;
+                let mut pre = 0.0_f64;
+                for &b in &[0.0_f64, 0.011, 0.021] {
+                    let bt = b * SRF;
+                    if t >= bt {
+                        pre += (-(t - bt) / burst_tau).exp();
+                    }
+                }
+                let env = if t < 0.033 * SRF {
+                    pre * 0.28
+                } else {
+                    (-(t - 0.033 * SRF) / tail_tau).exp()
+                };
+                let n = rng.bipolar();
+                let (_, band, _) = bp.tick(n, tone_hz, 1.1);
+                let (_, _, hi) = hp.tick(band, tone_hz * 1.25, 0.9);
+                let body_env = (-t / body_tau).exp();
+                let bend = 1.0 + 0.5 * body * (-t / (0.012 * SRF)).exp();
+                let body_sig = (TAU * body_hz * t / SRF * bend).sin() * body_env;
+                let click_sig = if t < 0.003 * SRF {
+                    n * (1.0 - t / (0.003 * SRF))
+                } else {
+                    0.0
+                };
+                let raw = (band * 0.9 + hi * 0.35) * (0.35 + 0.65 * noise_amt) * env * 1.35
+                    + body_sig * body * 0.95
+                    + click_sig * 0.22;
+                out[i] = (raw * 1.5).tanh() * 0.85 * acc;
+            }
+            add_mono(bus, start, 0.86, -0.06, &out);
+        }
     }
-    add_mono(bus, start, 0.86, -0.06, &out);
 }
 
+/// Hat : 0 = métal (6 carrés), 1 = bruit filtré, 2 = ride, 3 = shaker.
 fn render_hat(bus: &mut Bus, start: usize, step: &Step, p: &BTreeMap<String, f64>, seed: u64) {
     let pv = |k: &str, d: f64| p.get(k).copied().unwrap_or(d);
+    let model = pmodel(p, 4);
     let tune = pv("tune", 0.5);
     let decay = pv("decay", 0.35);
     let tone = pv("tone", 0.6);
     let metal = pv("metal", 0.65);
     let acc = if step.accent { 1.22 } else { 1.0 };
+    let mut rng = Rng::new(seed ^ 0x33);
 
-    let tau_s = if step.open {
-        0.085 + 0.26 * decay
-    } else {
-        0.014 + 0.055 * decay
+    let tau_s = match model {
+        2 => {
+            if step.open {
+                0.6 + 1.2 * decay
+            } else {
+                0.25 + 0.7 * decay
+            }
+        }
+        3 => 0.03 + 0.12 * decay,
+        _ => {
+            if step.open {
+                0.085 + 0.26 * decay
+            } else {
+                0.014 + 0.055 * decay
+            }
+        }
     };
     let tau = tau_s * SRF;
-    let len = ((tau * 4.6).min(1.9 * SRF).max(0.02 * SRF)) as usize;
+    let len = ((tau * 4.6).min(3.2 * SRF).max(0.02 * SRF)) as usize;
     let base = 360.0 * (tune * 0.95).exp2();
     let ratios = [2.0_f64, 3.0, 4.16, 5.43, 6.79, 8.21];
+    let ride_ratios = [1.0_f64, 1.483, 1.932, 2.546, 2.630, 3.897];
     let mut phases = [0.0_f64; 6];
-    let mut rng = Rng::new(seed ^ 0x33);
+    for (k, ph) in phases.iter_mut().enumerate() {
+        *ph = (k as f64 * 0.173) % 1.0;
+    }
     let mut bp = Svf::default();
     let mut hp = Svf::default();
-    let hp_hz = 4800.0 + 2800.0 * tone;
-    let bp_hz = 7600.0 + 2400.0 * tone;
     let mut out = vec![0.0_f64; len];
 
-    for i in 0..len {
-        let t = i as f64;
-        let mut sq = 0.0_f64;
-        for k in 0..6 {
-            let dt = base * ratios[k] / SRF;
-            phases[k] += dt;
-            if phases[k] >= 1.0 {
-                phases[k] -= 1.0;
+    match model {
+        1 => {
+            let hp_hz = 5200.0 + 3600.0 * tone;
+            let ring_hz = base * 8.0;
+            let mut rp = 0.0_f64;
+            for i in 0..len {
+                let t = i as f64;
+                let n = rng.bipolar();
+                rp += ring_hz / SRF;
+                wrap(&mut rp);
+                let ring = if rp < 0.5 { 1.0 } else { -1.0 };
+                let src = n * (1.0 - 0.5 * metal) + n * ring * 0.5 * metal;
+                let (_, _, hi) = hp.tick(src, hp_hz, 0.8);
+                let (_, band, _) = bp.tick(hi, 10_500.0 - 2000.0 * (1.0 - tone), 0.7);
+                let env = (1.0 - (-t / (0.0003 * SRF)).exp()) * (-t / tau).exp();
+                out[i] = (hi * 0.7 + band * 0.6) * env * 1.6 * acc;
             }
-            let ph = if phases[k] < 0.5 {
-                1.0 - poly_blep(phases[k], dt)
-            } else {
-                -1.0 + poly_blep(phases[k] - 0.5, dt)
-            };
-            sq += ph;
+            add_mono(bus, start, 0.35, 0.16, &out);
         }
-        sq /= 6.0;
-        let n = rng.bipolar();
-        let src = sq * metal * 1.45 + n * (0.85 - 0.45 * metal);
-        let (_, _, hi) = hp.tick(src, hp_hz, 0.85);
-        let (_, band, _) = bp.tick(hi, bp_hz, 1.2);
-        let env = (1.0 - (-t / (0.0004 * SRF)).exp()) * (-t / tau).exp();
-        out[i] = band * env * 2.25 * acc;
+        2 => {
+            let ride_base = 420.0 + 380.0 * tune;
+            let hp_hz = 3200.0 + 3000.0 * tone;
+            for i in 0..len {
+                let t = i as f64;
+                let mut sq = 0.0_f64;
+                for k in 0..6 {
+                    let dt = ride_base * ride_ratios[k] * 2.0 / SRF;
+                    phases[k] += dt;
+                    wrap(&mut phases[k]);
+                    sq += if phases[k] < 0.5 { 1.0 } else { -1.0 };
+                }
+                sq /= 6.0;
+                let n = rng.bipolar();
+                let src = sq * (0.6 + 0.6 * metal) + n * 0.35;
+                let (_, _, hi) = hp.tick(src, hp_hz, 0.9);
+                let (_, band, _) = bp.tick(hi, 6500.0 + 2500.0 * tone, 1.4);
+                let ping = (TAU * ride_base * 2.9 * t / SRF).sin() * (-t / (0.25 * SRF)).exp() * 0.25;
+                let env = (1.0 - (-t / (0.0006 * SRF)).exp()) * (-t / tau).exp();
+                out[i] = (band * 1.1 + hi * 0.35 + ping) * env * 1.5 * acc;
+            }
+            add_mono(bus, start, 0.18, 0.22, &out);
+        }
+        3 => {
+            let centre = 4200.0 + 4200.0 * tone;
+            let atk = (0.008 + 0.025 * (1.0 - tune)) * SRF;
+            let mut grain = 1.0_f64;
+            for i in 0..len {
+                let t = i as f64;
+                if i % 90 == 0 {
+                    grain = 1.0 - metal * 0.85 * (rng.bipolar() * 0.5 + 0.5);
+                }
+                let n = rng.bipolar();
+                let (_, band, _) = bp.tick(n, centre, 0.55);
+                let (_, _, hi) = hp.tick(band, 2500.0, 0.9);
+                let env = if t < atk { t / atk } else { (-(t - atk) / tau).exp() };
+                out[i] = hi * env * grain * 2.0 * acc;
+            }
+            add_mono(bus, start, 0.22, -0.18, &out);
+        }
+        _ => {
+            let hp_hz = 4800.0 + 2800.0 * tone;
+            let bp_hz = 7600.0 + 2400.0 * tone;
+            for ph in phases.iter_mut() {
+                *ph = 0.0;
+            }
+            for i in 0..len {
+                let t = i as f64;
+                let mut sq = 0.0_f64;
+                for k in 0..6 {
+                    let dt = base * ratios[k] / SRF;
+                    phases[k] += dt;
+                    if phases[k] >= 1.0 {
+                        phases[k] -= 1.0;
+                    }
+                    let ph = if phases[k] < 0.5 {
+                        1.0 - poly_blep(phases[k], dt)
+                    } else {
+                        -1.0 + poly_blep(phases[k] - 0.5, dt)
+                    };
+                    sq += ph;
+                }
+                sq /= 6.0;
+                let n = rng.bipolar();
+                let src = sq * metal * 1.45 + n * (0.85 - 0.45 * metal);
+                let (_, _, hi) = hp.tick(src, hp_hz, 0.85);
+                let (_, band, _) = bp.tick(hi, bp_hz, 1.2);
+                let env = (1.0 - (-t / (0.0004 * SRF)).exp()) * (-t / tau).exp();
+                out[i] = band * env * 2.25 * acc;
+            }
+            add_mono(bus, start, 0.5, 0.16, &out);
+        }
     }
-    add_mono(bus, start, 0.5, 0.16, &out);
 }
 
 // ---------------------------------------------------------------------------
 // Voix monophoniques (basse et lead)
 // ---------------------------------------------------------------------------
+
+/// Réglages d'une voix mono.
+/// model : 0 analog, 1 supersaw, 2 FM, 3 PWM, 4 wavefold, 5 reese, 6 pluck.
+/// wave (analog) : 0 scie, 1 carré, 2 triangle, 3 sinus.
+/// ftype : 0 passe-bas, 1 passe-bande, 2 passe-haut.
+struct VoiceCfg {
+    model: u8,
+    wave: u8,
+    color: f64,
+    ftype: u8,
+    cutoff: f64,
+    res: f64,
+    env: f64,
+    decay: f64,
+    lead: bool,
+}
+
+/// Gain d'égalisation de chaque modèle (mesuré en RMS sur une même phrase).
+const VOICE_GAIN: [f64; 7] = [1.0, 1.5, 0.8, 1.05, 0.9, 1.18, 2.6];
+
+#[inline]
+fn saw_blep(p: f64, dt: f64) -> f64 {
+    let p = p - p.floor();
+    2.0 * p - 1.0 - poly_blep(p, dt)
+}
 
 #[allow(clippy::too_many_arguments)]
 fn render_mono_voice(
@@ -534,49 +833,99 @@ fn render_mono_voice(
     f_from: f64,
     f_to: f64,
     gate_samples: f64,
-    wave: u8,
-    cutoff_norm: f64,
-    res_norm: f64,
-    env_norm: f64,
-    decay_norm: f64,
+    cfg: &VoiceCfg,
     accent: bool,
     slide: bool,
     gain: f64,
     pan: f64,
-    lead: bool,
     mod_env: &[f64],
     bright: f64,
+    seed: u64,
 ) {
     if start >= bus.l.len() {
         return;
     }
+    let lead = cfg.lead;
+    let model = cfg.model.min(6);
+    let color = cfg.color;
     let base_cut = (if lead {
-        140.0 * (cutoff_norm * 4.9).exp2()
+        140.0 * (cfg.cutoff * 4.9).exp2()
     } else {
-        90.0 * (cutoff_norm * 4.6).exp2()
-    }) * bright;
-    let k = clampf(2.0 - 1.9 * res_norm, 0.1, 2.0);
-    let env_oct = (0.9 + 2.9 * env_norm) * if accent { 1.45 } else { 1.0 };
-    let amp_tau = (0.06 + 0.55 * decay_norm) * SRF * if accent { 1.12 } else { 1.0 };
-    let env_tau = (0.032 + 0.22 * decay_norm) * SRF;
+        90.0 * (cfg.cutoff * 4.6).exp2()
+    }) * bright
+        * if model == 2 { 1.8 } else { 1.0 };
+    let k = clampf(2.0 - 1.9 * cfg.res, 0.1, 2.0);
+    let env_oct = (0.9 + 2.9 * cfg.env) * if accent { 1.45 } else { 1.0 };
+    let amp_tau = (0.06 + 0.55 * cfg.decay) * SRF * if accent { 1.12 } else { 1.0 };
+    let env_tau = (0.032 + 0.22 * cfg.decay) * SRF;
     let attack = 0.0025 * SRF;
-    let release = (0.014 + 0.055 * decay_norm) * SRF;
+    let release = (0.014 + 0.055 * cfg.decay) * SRF;
     let gate = gate_samples.max(0.01 * SRF);
     let max_len = bus.l.len() - start;
-    let len = ((gate + release * 4.0).min(3.5 * SRF) as usize).min(max_len);
+    let ks_tail = if model == 6 { (0.3 + 2.6 * cfg.decay) * SRF * 0.6 } else { 0.0 };
+    let len = (((gate + release * 4.0).max(ks_tail).min(3.5 * SRF)) as usize).min(max_len);
     if len == 0 {
         return;
     }
 
+    let mut rng = Rng::new(seed ^ 0x4004);
     let mut out = vec![0.0_f64; len];
     let mut phase = 0.0_f64;
     let mut sub_phase = 0.0_f64;
+    let mut ph = [0.0_f64; 7];
+    for v in ph.iter_mut() {
+        *v = rng.bipolar() * 0.5 + 0.5;
+    }
+    let mut mod_phase = 0.0_f64;
     let mut svf = Svf::default();
     let glide_len = 0.055 * SRF;
 
+    // Supersaw : 7 scies réparties sur ± spread demi-tons.
+    let spread = 0.06 + 0.55 * color;
+    let saw_off = [-1.0_f64, -0.64, -0.3, 0.0, 0.3, 0.64, 1.0];
+    // FM : rapport modulateur / porteuse choisi par TIMBRE.
+    let fm_ratios = [0.5_f64, 1.0, 1.5, 2.0, 3.0, 3.5, 4.0, 5.0, 7.0];
+    let fm_ratio = fm_ratios[((color * 8.999) as usize).min(8)];
+    // Reese : deux scies qui battent.
+    let reese_det = 0.04 + 0.32 * color;
+
+    // Pluck : corde de Karplus-Strong, accordée par délai fractionnaire.
+    let mut ks_buf: Vec<f64> = Vec::new();
+    let mut ks_w = 0usize;
+    let mut ks_prev = 0.0_f64;
+    let mut ks_g = 0.0_f64;
+    let mut ks_s = 0.5_f64;
+    let mut ks_d = 0.0_f64;
+    if model == 6 {
+        let period = SRF / f_to.max(20.0);
+        ks_s = 0.5 - 0.36 * color;
+        ks_d = (period - ks_s).max(2.0);
+        let size = ks_d.ceil() as usize + 4;
+        ks_buf = vec![0.0; size];
+        let c = 0.12 + 0.8 * color;
+        let mut lp = 0.0_f64;
+        let mut peak = 1e-9_f64;
+        for v in ks_buf.iter_mut() {
+            lp += (rng.bipolar() - lp) * c;
+            *v = lp;
+            peak = peak.max(lp.abs());
+        }
+        for v in ks_buf.iter_mut() {
+            *v /= peak;
+        }
+        let t60 = (0.3 + 2.6 * cfg.decay) * if lead { 1.0 } else { 0.8 };
+        ks_g = 10f64.powf(-3.0 / (t60 * f_to.max(20.0)));
+    }
+
     for i in 0..len {
         let t = i as f64;
-        let amp = if t < gate {
+        let amp = if model == 6 {
+            if t < gate {
+                1.0
+            } else {
+                (-(t - gate) / (release * 2.0)).exp()
+            }
+        } else if t < gate {
             (1.0 - (-t / attack).exp()) * (-t / amp_tau).exp()
         } else {
             let held = (1.0 - (-gate / attack).exp()) * (-gate / amp_tau).exp();
@@ -594,7 +943,7 @@ fn render_mono_voice(
             .unwrap_or(0.0)
             .clamp(0.0, 1.0);
         let cut = base_cut * (env_oct * fenv).exp2() * (2.2 * m).exp2();
-        let freq = if slide {
+        let freq = if slide && model != 6 {
             let x = (t / glide_len).min(1.0);
             let s = 0.5 - 0.5 * (PI * x).cos();
             f_from * (f_to / f_from).powf(s)
@@ -606,8 +955,68 @@ fn render_mono_voice(
         if phase >= 1.0 {
             phase -= 1.0;
         }
-        let mut raw = osc(wave, phase, dt);
-        if !lead {
+
+        let mut raw = match model {
+            1 => {
+                let mut s = 0.0_f64;
+                for (j, off) in saw_off.iter().enumerate() {
+                    let d = dt * (off * spread / 12.0).exp2();
+                    ph[j] += d;
+                    wrap(&mut ph[j]);
+                    s += saw_blep(ph[j], d) * if j == 3 { 1.0 } else { 0.72 };
+                }
+                s / 3.4
+            }
+            2 => {
+                mod_phase += dt * fm_ratio;
+                wrap(&mut mod_phase);
+                let index = (0.4 + 5.0 * cfg.env) * (0.22 + 0.78 * fenv) * if accent { 1.3 } else { 1.0 };
+                (TAU * phase + index * (TAU * mod_phase).sin()).sin()
+            }
+            3 => {
+                let lfo = (TAU * (0.45 + 0.9 * color) * t / SRF).sin();
+                let w = 0.5 + (0.08 + 0.36 * color) * lfo;
+                let a = saw_blep(phase, dt) - saw_blep(phase + 1.0 - w, dt);
+                let d2 = dt * (0.11_f64 / 12.0).exp2();
+                ph[0] += d2;
+                wrap(&mut ph[0]);
+                let w2 = 0.5 - (0.08 + 0.36 * color) * lfo;
+                let b = saw_blep(ph[0], d2) - saw_blep(ph[0] + 1.0 - w2, d2);
+                (a + b) * 0.36
+            }
+            4 => {
+                let drive = 1.0 + 7.0 * color * (0.35 + 0.65 * fenv) * if accent { 1.2 } else { 1.0 };
+                let x = (TAU * phase).sin() * drive;
+                (1.5 * x).sin() * 0.95
+            }
+            5 => {
+                let d1 = dt * (reese_det / 12.0).exp2();
+                let d2 = dt * (-reese_det / 12.0).exp2();
+                ph[0] += d1;
+                ph[1] += d2;
+                wrap(&mut ph[0]);
+                wrap(&mut ph[1]);
+                (saw_blep(ph[0], d1) + saw_blep(ph[1], d2)) * 0.55
+            }
+            6 => {
+                let size = ks_buf.len();
+                let rp = ks_w as f64 + size as f64 - ks_d;
+                let i0 = rp.floor() as usize % size;
+                let i1 = (i0 + 1) % size;
+                let fr = rp - rp.floor();
+                let y = ks_buf[i0] * (1.0 - fr) + ks_buf[i1] * fr;
+                let next = ks_g * ((1.0 - ks_s) * y + ks_s * ks_prev);
+                ks_prev = y;
+                ks_buf[ks_w] = next;
+                ks_w = (ks_w + 1) % size;
+                y * 0.9
+            }
+            _ => match cfg.wave {
+                3 => (TAU * phase).sin(),
+                w => osc(w, phase, dt),
+            },
+        };
+        if !lead && model != 2 && model != 6 {
             // Un sub sinus une octave en dessous donne du poids à la basse.
             sub_phase += 0.5 * dt;
             if sub_phase >= 1.0 {
@@ -615,8 +1024,13 @@ fn render_mono_voice(
             }
             raw = raw * 0.82 + (TAU * sub_phase).sin() * 0.38;
         }
-        let (low, _, _) = svf.tick(raw, cut, k);
-        out[i] = low * amp * gain * (1.0 - 0.38 * m);
+        let (low, band, high) = svf.tick(raw, cut, k);
+        let filtered = match cfg.ftype {
+            1 => band * 1.7,
+            2 => high,
+            _ => low,
+        };
+        out[i] = filtered * amp * gain * VOICE_GAIN[model as usize] * (1.0 - 0.38 * m);
     }
     add_mono(bus, start, 1.0, pan, &out);
 }
@@ -624,6 +1038,10 @@ fn render_mono_voice(
 // ---------------------------------------------------------------------------
 // Nappe (pad)
 // ---------------------------------------------------------------------------
+
+/// Nappe : 0 = strings (scies désaccordées), 1 = orgue (tirettes + vibrato),
+/// 2 = verre (FM douce), 3 = voix (formants), 4 = drone (partiels qui dérivent).
+const PAD_GAIN: [f64; 5] = [1.0, 0.87, 0.87, 0.47, 1.5];
 
 fn render_pad(
     bus: &mut Bus,
@@ -638,6 +1056,8 @@ fn render_pad(
         return;
     }
     let pv = |k: &str, d: f64| part.params.get(k).copied().unwrap_or(d);
+    let model = pmodel(&part.params, 5);
+    let color = pcolor(&part.params);
     let cutoff_norm = pv("cutoff", 0.45);
     let attack_norm = pv("attack", 0.45);
     let release_norm = pv("release", 0.5);
@@ -655,19 +1075,65 @@ fn render_pad(
     }
     let det = ((3.0 + 16.0 * detune_norm) / 1200.0).exp2();
     let chord_len = step.chord.len() as f64;
-    let base_gain = 0.30 / chord_len.sqrt();
-    let _ = seed;
+    let base_gain = 0.30 / chord_len.sqrt() * PAD_GAIN[model as usize];
+    let mut rng = Rng::new(seed ^ 0x5115);
+
+    // Orgue : deux registres mélangés par TIMBRE.
+    let organ_ratios = [0.5_f64, 1.0, 1.5, 2.0, 3.0, 4.0, 6.0];
+    let flute = [0.35_f64, 1.0, 0.25, 0.55, 0.12, 0.22, 0.0];
+    let full = [0.65_f64, 1.0, 0.55, 0.85, 0.6, 0.55, 0.4];
+    // Voix : tableau de voyelles A E I O U (formants en Hz).
+    let vowels = [
+        [800.0_f64, 1150.0, 2900.0],
+        [400.0, 1600.0, 2700.0],
+        [350.0, 1700.0, 2700.0],
+        [450.0, 800.0, 2830.0],
+        [325.0, 700.0, 2530.0],
+    ];
+    let vpos = color * 3.999;
+    let vi = vpos.floor() as usize;
+    let vf = vpos - vi as f64;
+    let formants: Vec<f64> = (0..3).map(|j| vowels[vi][j] * (1.0 - vf) + vowels[vi + 1][j] * vf).collect();
+    // Verre : rapport FM choisi par TIMBRE.
+    let glass_ratio = [1.0_f64, 2.0, 3.5, 5.0][((color * 3.999) as usize).min(3)];
 
     for (ci, iv) in step.chord.iter().enumerate() {
         let freq = midi_hz(part.root as f64 + *iv as f64);
         let mut ph_l = (ci as f64 * 0.137) % 1.0;
         let mut ph_r = (0.41 + ci as f64 * 0.219) % 1.0;
         let mut ph_c = (0.23 + ci as f64 * 0.31) % 1.0;
+        let mut ph_m = 0.0_f64;
+        let mut ph_m2 = 0.0_f64;
         let mut fl = Svf::default();
         let mut fr = Svf::default();
+        let mut fmt_l = [Svf::default(), Svf::default(), Svf::default()];
+        let mut fmt_r = [Svf::default(), Svf::default(), Svf::default()];
         let dtl = freq * det / SRF;
         let dtr = freq / det / SRF;
         let dtc = freq * 0.5 / SRF;
+        let mut parts_ph = [0.0_f64; 8];
+        let mut lfo_rate = [0.0_f64; 8];
+        let mut lfo_ph = [0.0_f64; 8];
+        for k in 0..8 {
+            parts_ph[k] = rng.bipolar() * 0.5 + 0.5;
+            lfo_rate[k] = (0.05 + 0.25 * (rng.bipolar() * 0.5 + 0.5)) / SRF;
+            lfo_ph[k] = rng.bipolar() * 0.5 + 0.5;
+        }
+        let vib_rate = 5.6 / SRF;
+        let vib_depth = 0.0012 + 0.004 * detune_norm;
+        // Drone : incréments et niveaux des partiels calculés une fois par note.
+        let mut drone_inc = [0.0_f64; 8];
+        let mut drone_amp = [0.0_f64; 8];
+        let drone_wl = &mut [0.0_f64; 8];
+        let drone_wr = &mut [0.0_f64; 8];
+        if model == 4 {
+            let stretch = 0.004 * color;
+            for k in 0..8 {
+                let kf = (k + 1) as f64;
+                drone_inc[k] = dtc * 2.0 * kf * (1.0 + stretch * kf.powf(1.3));
+                drone_amp[k] = (-(kf - 1.0) * (1.15 - cutoff_norm) * 0.45).exp() / kf.sqrt();
+            }
+        }
 
         for i in 0..len {
             let t = i as f64;
@@ -679,30 +1145,97 @@ fn render_pad(
             } else {
                 (-(t - gate) / rel_tau).exp()
             };
-            let cut = base_cut * (1.0 + 0.3 * env);
-            let k = 1.75;
-
-            ph_l += dtl;
-            if ph_l >= 1.0 {
-                ph_l -= 1.0;
-            }
-            ph_r += dtr;
-            if ph_r >= 1.0 {
-                ph_r -= 1.0;
-            }
+            let g = base_gain * env;
+            let (sl, sr) = match model {
+                1 => {
+                    let vib = 1.0 + vib_depth * fsin(vib_rate * t);
+                    let mut s = 0.0_f64;
+                    for (k, r) in organ_ratios.iter().enumerate() {
+                        parts_ph[k] += dtc * 2.0 * r * vib;
+                        wrap(&mut parts_ph[k]);
+                        let a = flute[k] * (1.0 - color) + full[k] * color;
+                        s += fsin(parts_ph[k]) * a;
+                    }
+                    s *= 0.34;
+                    let trem = 0.22 * fsin(vib_rate * 0.92 * t);
+                    let (lo, _, _) = fl.tick(s, base_cut * 3.0, 1.4);
+                    (lo * (1.0 + trem), lo * (1.0 - trem))
+                }
+                2 => {
+                    let idx = 0.6 + 2.4 * (-t / (0.9 * SRF)).exp() + 0.6 * cutoff_norm;
+                    ph_m += dtl * glass_ratio;
+                    ph_m2 += dtr * glass_ratio;
+                    wrap(&mut ph_m);
+                    wrap(&mut ph_m2);
+                    ph_l += dtl;
+                    ph_r += dtr;
+                    wrap(&mut ph_l);
+                    wrap(&mut ph_r);
+                    let a = fsin(ph_l + idx * fsin(ph_m) / TAU);
+                    let b = fsin(ph_r + idx * fsin(ph_m2) / TAU);
+                    (a * 0.7, b * 0.7)
+                }
+                3 => {
+                    ph_l += dtl * (1.0 + 0.003 * fsin(vib_rate * t));
+                    ph_r += dtr * (1.0 + 0.003 * fsin(vib_rate * 1.07 * t + 0.3));
+                    wrap(&mut ph_l);
+                    wrap(&mut ph_r);
+                    let a = osc(0, ph_l, dtl);
+                    let b = osc(0, ph_r, dtr);
+                    let gains = [1.0_f64, 0.62, 0.32];
+                    let mut ol = 0.0_f64;
+                    let mut or = 0.0_f64;
+                    for j in 0..3 {
+                        let (_, bl, _) = fmt_l[j].tick(a, formants[j], 0.14);
+                        let (_, br, _) = fmt_r[j].tick(b, formants[j] * 1.01, 0.14);
+                        ol += bl * gains[j];
+                        or += br * gains[j];
+                    }
+                    let (lo, _, _) = fl.tick(ol, base_cut * 4.0, 1.6);
+                    let (ro, _, _) = fr.tick(or, base_cut * 4.0, 1.6);
+                    (lo * 0.9, ro * 0.9)
+                }
+                4 => {
+                    // Les LFO lents sont mis à jour tous les 32 échantillons.
+                    if i % 32 == 0 {
+                        for k in 0..8 {
+                            lfo_ph[k] += lfo_rate[k] * 32.0;
+                            let wob = fsin(lfo_ph[k]);
+                            drone_wl[k] = drone_amp[k] * (0.55 + 0.45 * wob);
+                            drone_wr[k] = drone_amp[k] * (0.55 - 0.45 * wob);
+                        }
+                    }
+                    let mut l = 0.0_f64;
+                    let mut r = 0.0_f64;
+                    for k in 0..8 {
+                        parts_ph[k] += drone_inc[k];
+                        wrap(&mut parts_ph[k]);
+                        let s = fsin(parts_ph[k]);
+                        l += s * drone_wl[k];
+                        r += s * drone_wr[k];
+                    }
+                    (l * 0.42, r * 0.42)
+                }
+                _ => {
+                    let cut = base_cut * (1.0 + 0.3 * env);
+                    ph_l += dtl;
+                    ph_r += dtr;
+                    wrap(&mut ph_l);
+                    wrap(&mut ph_r);
+                    let sl = osc(0, ph_l, dtl);
+                    let sr = osc(0, ph_r, dtr);
+                    let (lo, _, _) = fl.tick(sl, cut, 1.75);
+                    let (ro, _, _) = fr.tick(sr, cut, 1.75);
+                    (lo * 0.78, ro * 0.78)
+                }
+            };
             ph_c += dtc;
             if ph_c >= 1.0 {
                 ph_c -= 1.0;
             }
-
-            let sl = osc(0, ph_l, dtl);
-            let sr = osc(0, ph_r, dtr);
-            let (lo, _, _) = fl.tick(sl, cut, k);
-            let (ro, _, _) = fr.tick(sr, cut, k);
-            let tri = (1.0 - 4.0 * (ph_c - 0.5).abs()) * 0.14;
-            let g = base_gain * env;
-            bus.l[start + i] += (lo * 0.78 + tri) * g;
-            bus.r[start + i] += (ro * 0.78 + tri) * g;
+            let tri = if model == 0 { (1.0 - 4.0 * (ph_c - 0.5).abs()) * 0.14 } else { 0.0 };
+            bus.l[start + i] += (sl + tri) * g;
+            bus.r[start + i] += (sr + tri) * g;
         }
     }
 }
@@ -1032,11 +1565,17 @@ pub fn render_song(song: &Song) -> Vec<u8> {
                 let is_lead = idx == 4;
                 let gate_steps = clampf(pv("gate", if is_lead { 0.6 } else { 0.8 }), 0.25, 16.0);
                 let gate_samples = gate_steps * step_samples;
-                let wave = (pv("wave", 0.0).round() as i64).rem_euclid(3) as u8;
-                let cutoff = clampf(pv("cutoff", 0.45), 0.0, 1.0);
-                let res = clampf(pv("res", 0.5), 0.0, 1.0);
-                let env = clampf(pv("env", 0.5), 0.0, 1.0);
-                let decay = clampf(pv("decay", 0.4), 0.0, 1.0);
+                let cfg = VoiceCfg {
+                    model: pmodel(&part.params, 7),
+                    wave: (pv("wave", 0.0).round() as i64).rem_euclid(4) as u8,
+                    color: pcolor(&part.params),
+                    ftype: (pv("ftype", 0.0).round() as i64).rem_euclid(3) as u8,
+                    cutoff: clampf(pv("cutoff", 0.45), 0.0, 1.0),
+                    res: clampf(pv("res", 0.5), 0.0, 1.0),
+                    env: clampf(pv("env", 0.5), 0.0, 1.0),
+                    decay: clampf(pv("decay", 0.4), 0.0, 1.0),
+                    lead: is_lead,
+                };
                 let mut last_freq: Option<f64> = None;
                 let mod_env = &mods[idx];
 
@@ -1060,24 +1599,23 @@ pub fn render_song(song: &Song) -> Vec<u8> {
                         } else {
                             0.92 + if st.accent { 0.18 } else { 0.0 }
                         };
+                        let seed = song.seed
+                            ^ ((bar * 16 + s) as u64).wrapping_mul(0x9E37_79B9)
+                            ^ if is_lead { 0x4404 } else { 0x3303 };
                         render_mono_voice(
                             &mut bus,
                             start,
                             from,
                             freq_to,
                             gate_samples,
-                            wave,
-                            cutoff,
-                            res,
-                            env,
-                            decay,
+                            &cfg,
                             st.accent,
                             slide,
                             gain,
                             if is_lead { 0.12 } else { 0.0 },
-                            is_lead,
                             mod_env,
                             bright,
+                            seed,
                         );
                         last_freq = Some(freq_to);
                     }
@@ -1231,11 +1769,24 @@ pub fn render_song(song: &Song) -> Vec<u8> {
     let mut out_l = vec![0.0_f64; n];
     let mut out_r = vec![0.0_f64; n];
     let mut peak = 0.0_f64;
+    // CRUSH : réduction de bits et d'échantillonnage après la saturation.
+    let crush = clampf(song.fx.crush, 0.0, 1.0);
+    let hold = 1 + (crush * crush * 15.0) as usize;
+    let q = (2.0_f64).powf(15.0 - 11.0 * crush);
+    let (mut hl, mut hr) = (0.0_f64, 0.0_f64);
     for i in 0..n {
         let xl = dry_l[i] + 0.9 * echo_l[i] + 0.24 * verb_l[i];
         let xr = dry_r[i] + 0.9 * echo_r[i] + 0.24 * verb_r[i];
-        let yl = (xl * dg).tanh() / dgn;
-        let yr = (xr * dg).tanh() / dgn;
+        let mut yl = (xl * dg).tanh() / dgn;
+        let mut yr = (xr * dg).tanh() / dgn;
+        if crush > 0.01 {
+            if i % hold == 0 {
+                hl = (yl * q).round() / q;
+                hr = (yr * q).round() / q;
+            }
+            yl = hl * 0.65 + yl * 0.35 * (1.0 - crush);
+            yr = hr * 0.65 + yr * 0.35 * (1.0 - crush);
+        }
         out_l[i] = yl;
         out_r[i] = yr;
         peak = peak.max(yl.abs()).max(yr.abs());
