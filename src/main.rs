@@ -17,6 +17,10 @@ const INDEX_HTML: &[u8] = include_bytes!("../index.html");
 const STYLE_CSS: &[u8] = include_bytes!("../style.css");
 const APP_JS: &[u8] = include_bytes!("../app.js");
 const ENGINE_JS: &[u8] = include_bytes!("../engine.js");
+const GEN_JS: &[u8] = include_bytes!("../gen.js");
+const DECOR_JS: &[u8] = include_bytes!("../decor.js");
+const DEFS_JS: &[u8] = include_bytes!("../engine/defs.js");
+const WORKLET_JS: &[u8] = include_bytes!("../engine/worklet.js");
 const FONTS: &[(&str, &[u8])] = &[
     ("/fonts/ibm-plex-mono-latin-400-normal.woff2", include_bytes!("../fonts/ibm-plex-mono-latin-400-normal.woff2")),
     ("/fonts/ibm-plex-mono-latin-500-normal.woff2", include_bytes!("../fonts/ibm-plex-mono-latin-500-normal.woff2")),
@@ -98,6 +102,10 @@ fn serve(mut stream: TcpStream) {
             "/style.css" => Some((STYLE_CSS, "text/css; charset=utf-8")),
             "/app.js" => Some((APP_JS, "text/javascript; charset=utf-8")),
             "/engine.js" => Some((ENGINE_JS, "text/javascript; charset=utf-8")),
+            "/gen.js" => Some((GEN_JS, "text/javascript; charset=utf-8")),
+            "/decor.js" => Some((DECOR_JS, "text/javascript; charset=utf-8")),
+            "/engine/defs.js" => Some((DEFS_JS, "text/javascript; charset=utf-8")),
+            "/engine/worklet.js" => Some((WORKLET_JS, "text/javascript; charset=utf-8")),
             _ => FONTS.iter().find(|(p, _)| *p == path).map(|(_, b)| (*b, "font/woff2")),
         };
 

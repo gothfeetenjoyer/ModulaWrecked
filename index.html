@@ -13,9 +13,8 @@
       document.documentElement.setAttribute('data-theme', mwPrefs.v === 3 && mwPrefs.theme === 'light' ? 'light' : 'dark');
     } catch (e) { /* préférences indisponibles */ }
   </script>
-  <link rel="stylesheet" href="style.css?v=400">
-  <script src="engine.js?v=400" defer></script>
-  <script src="app.js?v=400" defer></script>
+  <link rel="stylesheet" href="style.css?v=500">
+  <script type="module" src="app.js?v=500"></script>
 </head>
 <body>
   <svg class="sprite" aria-hidden="true" focusable="false">
@@ -84,31 +83,37 @@
       <div class="status" aria-live="polite">
         <span id="status-dot" class="status-dot" aria-hidden="true"></span>
         <span class="status-br">[</span><span id="status-text">PRÊT</span><span class="status-br">]</span>
-        <span class="engine-tag" id="engine-tag">RUST</span>
+        <span class="engine-tag" id="engine-tag">RT</span>
       </div>
 
       <div class="tb-exports" role="group" aria-label="Exports">
-        <button class="tb-pill" type="button" data-act="export-wav" title="Mix stéréo WAV 24 bits"><svg class="ic"><use href="#i-download"/></svg>WAV</button>
-        <button class="tb-pill" type="button" data-act="export-stems" title="6 stems WAV 24 bits dans un ZIP">Stems</button>
-        <button class="tb-pill" type="button" data-act="export-midi" title="Fichier MIDI 7 pistes">MIDI</button>
+        <button class="tb-pill" type="button" data-act="export-wav" title="Enregistrer 8 mesures du rack en WAV 24 bits (Ctrl/Cmd + S)"><svg class="ic"><use href="#i-download"/></svg>WAV</button>
+        <button class="tb-pill" type="button" data-act="save-project" title="Enregistrer la session (tous les racks) dans un fichier .json">Projet</button>
+        <button class="tb-pill" type="button" data-act="open-project" title="Ouvrir un fichier de session .json"><svg class="ic"><use href="#i-upload"/></svg></button>
       </div>
-      <button class="tb-pill tb-learn" id="midi-learn" type="button" title="MIDI learn : cliquez un bouton du rack puis tournez un contrôleur MIDI" aria-pressed="false"><span class="learn-box" aria-hidden="true"></span>MIDI learn</button>
       <button class="tb-btn" id="theme-btn" type="button" title="Thème clair / sombre" aria-label="Changer de thème"><svg class="ic"><use href="#i-contrast"/></svg></button>
     </header>
 
     <div class="body">
-      <nav class="rail" aria-label="Vues">
-        <button class="rail-btn" type="button" data-view="rack" title="Rack : agrandir la vue des modules"><svg class="ic"><use href="#i-rack"/></svg><span class="rail-code">RCK</span></button>
-        <button class="rail-btn" type="button" data-view="seq" title="Séquenceur"><svg class="ic"><use href="#i-steps"/></svg><span class="rail-code">SEQ</span></button>
-        <button class="rail-btn" type="button" data-view="arrange" title="Arrangeur"><svg class="ic"><use href="#i-arrange"/></svg><span class="rail-code">ARR</span></button>
-        <button class="rail-btn" type="button" data-view="mix" title="Mixeur"><svg class="ic"><use href="#i-mixer"/></svg><span class="rail-code">MIX</span></button>
-        <button class="rail-btn" type="button" data-view="cables" title="Câbles"><svg class="ic"><use href="#i-cable"/></svg><span class="rail-code">CBL</span></button>
-        <button class="rail-btn" type="button" data-view="bank" title="Banque de racks"><svg class="ic"><use href="#i-dice"/></svg><span class="rail-code">BNK</span></button>
-        <button class="rail-btn" type="button" data-view="project" title="Projet et exports"><svg class="ic"><use href="#i-folder"/></svg><span class="rail-code">PRJ</span></button>
+      <nav class="rail" aria-label="Modules">
+        <button class="rail-btn" type="button" data-view="rack" title="Rack : ajuster la vue"><svg class="ic"><use href="#i-rack"/></svg><span class="rail-code">RCK</span></button>
+        <span class="rail-sep" aria-hidden="true"></span>
+        <button class="rail-btn" type="button" data-cat="seq" title="Ajouter un module : Séquenceurs"><svg class="ic"><use href="#i-steps"/></svg><span class="rail-code">SEQ</span></button>
+        <button class="rail-btn" type="button" data-cat="src" title="Ajouter un module : Sources"><svg class="ic"><use href="#i-wave"/></svg><span class="rail-code">SRC</span></button>
+        <button class="rail-btn" type="button" data-cat="drum" title="Ajouter un module : Batterie"><svg class="ic"><use href="#i-dice"/></svg><span class="rail-code">DRM</span></button>
+        <button class="rail-btn" type="button" data-cat="filt" title="Ajouter un module : Filtres et formes"><svg class="ic"><use href="#i-knob"/></svg><span class="rail-code">FLT</span></button>
+        <button class="rail-btn" type="button" data-cat="mod" title="Ajouter un module : Modulation"><svg class="ic"><use href="#i-shuffle"/></svg><span class="rail-code">MOD</span></button>
+        <button class="rail-btn" type="button" data-cat="fx" title="Ajouter un module : Effets"><svg class="ic"><use href="#i-loop"/></svg><span class="rail-code">FX</span></button>
+        <button class="rail-btn" type="button" data-cat="mix" title="Ajouter un module : Mixage"><svg class="ic"><use href="#i-mixer"/></svg><span class="rail-code">MIX</span></button>
         <span class="rail-spacer"></span>
         <span class="rail-vert deco" aria-hidden="true">超構造体 · LEVEL 03 · SAFEGUARD STANDBY</span>
         <button class="rail-btn" type="button" data-view="help" title="Aide et raccourcis"><svg class="ic"><use href="#i-help"/></svg><span class="rail-code">AID</span></button>
       </nav>
+      <aside class="browser" id="browser" hidden aria-label="Bibliothèque de modules">
+        <div class="browser-head"><span class="browser-title" id="browser-title">Modules</span><button class="tb-btn" type="button" id="browser-close" aria-label="Fermer"><svg class="ic"><use href="#i-x"/></svg></button></div>
+        <div class="browser-list" id="browser-list"></div>
+        <p class="browser-hint">Clic : ajouter le module au rack, à l’endroit visible.</p>
+      </aside>
 
       <main class="main" id="atelier">
         <section class="toolbar" aria-label="Génération du rack">
@@ -116,13 +121,16 @@
           <div class="chip-row styles-row" id="style-chips" role="group" aria-label="Style"></div>
           <span class="tb-label">//GÉNÉRER_</span>
           <div class="act-row">
-            <button id="random" class="act act-primary" type="button" title="Nouveau rack aléatoire dans le style choisi (R)"><svg class="ic"><use href="#i-dice"/></svg><span id="random-label">Aléatoire</span></button>
-            <button id="variation" class="act" type="button" title="Même patch, nouveaux motifs et quelques boutons (V)"><svg class="ic"><use href="#i-shuffle"/></svg><span>Variation</span></button>
-            <button id="knobs" class="act" type="button" title="Relancer seulement les réglages des boutons (K)"><svg class="ic"><use href="#i-knob"/></svg><span>Boutons aléatoires</span></button>
-            <button id="sounds" class="act" type="button" title="Nouveaux modèles de son pour chaque voix : motifs et boutons gardés (S)"><svg class="ic"><use href="#i-wave"/></svg><span>Sons aléatoires</span></button>
+            <button id="random" class="act act-primary" type="button" title="Nouveau patch aléatoire dans le style choisi : modules, câbles et motifs (R)"><svg class="ic"><use href="#i-dice"/></svg><span id="random-label">Aléatoire</span></button>
+            <button id="variation" class="act" type="button" title="Même patch, nouveaux motifs et réglages (V)"><svg class="ic"><use href="#i-shuffle"/></svg><span>Variation</span></button>
+            <div class="seg amount" id="amount" role="group" aria-label="Force de la variation">
+              <button type="button" class="seg-btn" data-amount="0.12" title="Subtile">S</button>
+              <button type="button" class="seg-btn" data-amount="0.3" title="Moyenne">M</button>
+              <button type="button" class="seg-btn" data-amount="0.65" title="Sauvage">W</button>
+            </div>
+            <button id="knobs" class="act" type="button" title="Relancer tous les réglages des modules (K)"><svg class="ic"><use href="#i-knob"/></svg><span>Boutons aléatoires</span></button>
             <button id="undo" class="act" type="button" title="Annuler (Z ou Ctrl/Cmd + Z)" disabled><svg class="ic"><use href="#i-undo"/></svg><span>Annuler</span></button>
-            <button id="clear" class="act" type="button" title="Vider tous les motifs et les câbles de modulation"><svg class="ic"><use href="#i-trash"/></svg><span>Effacer</span></button>
-            <button id="bank-btn" class="act" type="button" title="Banque de racks prêts à jouer"><svg class="ic"><use href="#i-folder"/></svg><span>Banque</span></button>
+            <button id="clear" class="act" type="button" title="Vider le rack (garde l’horloge, le mélangeur et la sortie)"><svg class="ic"><use href="#i-trash"/></svg><span>Effacer</span></button>
             <span class="row-spacer"></span>
             <span class="key-tag" id="key-tag">C mineur</span>
           </div>
@@ -173,133 +181,51 @@
           <div class="dock-grip" id="dock-grip" title="Glisser pour redimensionner" aria-hidden="true"></div>
           <div class="dock-head">
             <div class="dock-tabs" role="tablist" aria-label="Panneaux">
-              <button class="dock-tab" type="button" role="tab" data-tab="seq">Séquenceur</button>
-              <button class="dock-tab" type="button" role="tab" data-tab="arrange">Arrangeur</button>
               <button class="dock-tab" type="button" role="tab" data-tab="mix">Mixeur</button>
               <button class="dock-tab" type="button" role="tab" data-tab="cables">Câbles <span class="tab-count" id="cables-count">0</span></button>
-              <button class="dock-tab" type="button" role="tab" data-tab="bank">Banque</button>
-              <button class="dock-tab" type="button" role="tab" data-tab="project">Projet</button>
               <button class="dock-tab" type="button" role="tab" data-tab="help">Aide</button>
             </div>
             <button class="dock-toggle" id="dock-toggle" type="button" title="Replier / déplier le panneau" aria-label="Replier le panneau"><svg class="ic"><use href="#i-chev"/></svg></button>
           </div>
 
           <div class="dock-body">
-            <div class="pane pane-seq" data-pane="seq">
-              <div class="pane-bar">
-                <div class="seg" id="pat-toggle" role="group" aria-label="Motif affiché">
-                  <span class="seg-label">Motif</span>
-                  <button type="button" class="seg-btn" data-pattern="A" aria-pressed="true">A</button>
-                  <button type="button" class="seg-btn" data-pattern="B" aria-pressed="false">B</button>
-                </div>
-                <span class="pane-hint">Clic : activer un pas · molette ou flèches sur une note : hauteur · un pas BASS / LEAD + une touche du clavier : écrire la note</span>
-              </div>
-              <div class="seq-scroll"><div class="seq-grid" id="seq-inner"></div></div>
-              <div class="keys-wrap">
-                <div class="keys-head"><span class="keys-title">Clavier</span><span class="keys-note" id="keys-note"></span></div>
-                <div class="keys-scroll"><div class="keys" id="keys" role="group" aria-label="Clavier d’écriture des notes"></div></div>
-              </div>
+            <div class="pane pane-mix" data-pane="mix">
+              <div class="rack-mixer" id="rack-mixer"></div>
             </div>
-
-            <div class="pane pane-arrange" data-pane="arrange" hidden>
-              <div class="arr-scroll"><div class="arr" id="arrange-grid"></div></div>
+            <div class="pane pane-cables" data-pane="cables">
+              <div class="pane-bar"><span class="pane-hint">Chaque câble du rack affiché. Clic : le surligner · ✕ : le retirer.</span></div>
+              <div class="cable-list" id="cable-list"></div>
             </div>
-
-            <div class="pane pane-mix" data-pane="mix" hidden>
-              <div class="mixer-scroll"><div class="mixer" id="mix-list"></div></div>
-            </div>
-
-            <div class="pane pane-cables" data-pane="cables" hidden>
-              <div class="cables-layout">
-                <div>
-                  <h3 class="pane-title">Câbles de modulation</h3>
-                  <div class="cable-list" id="cable-list"></div>
-                </div>
-                <div class="cable-help">
-                  <h3 class="pane-title">Comment ça marche</h3>
-                  <p>Glissez une sortie <b>ENV</b> (case sombre) vers une entrée <b>MOD</b> : l’enveloppe de la voie source module la voie cible. Cliquez un câble puis <kbd>Suppr</kbd> ou <b>×</b> pour le retirer.</p>
-                  <table>
-                    <tr><th>Entrée MOD</th><th>Effet réel dans le moteur</th></tr>
-                    <tr><td>acid, lead</td><td>ouvre le filtre (jusqu’à +2,2 octaves) et baisse le volume</td></tr>
-                    <tr><td>chord</td><td>pompe / ducking jusqu’à 86 %</td></tr>
-                    <tr><td>kick, clap, metal</td><td>hache le volume au rythme de la source</td></tr>
-                  </table>
-                  <p>Les autres câbles se rebranchent aussi : retirer <b>OUT → mix</b> met une voie hors circuit, retirer <b>G → TRIG</b> la coupe. Horloge, CV et bus d’effets sont fixes.</p>
-                </div>
-              </div>
-            </div>
-
-            <div class="pane pane-bank" data-pane="bank" hidden>
-              <div class="pane-bar"><h3 class="pane-title">//BANQUE_ · racks prêts à jouer</h3><span class="pane-hint">Cliquez une fiche : le rack actif la charge (Annuler pour revenir). Chaque fiche est un style et une graine fixes, toujours le même son.</span></div>
-              <div class="bank" id="bank"></div>
-            </div>
-
-            <div class="pane pane-project" data-pane="project" hidden>
-              <div class="project-grid">
-                <div class="card">
-                  <h3 class="pane-title">Exporter</h3>
-                  <button class="big-btn" type="button" data-act="export-wav"><svg class="ic"><use href="#i-download"/></svg><span><b>Mix .WAV</b><small>Stéréo 44,1 kHz 24 bits · 8 mesures + queue</small></span></button>
-                  <button class="big-btn" type="button" data-act="export-stems"><svg class="ic"><use href="#i-download"/></svg><span><b>Stems .ZIP</b><small>6 pistes WAV alignées, même durée</small></span></button>
-                  <button class="big-btn" type="button" data-act="export-midi"><svg class="ic"><use href="#i-download"/></svg><span><b>MIDI .MID</b><small>7 pistes · motifs A/B · filtre en CC74</small></span></button>
-                </div>
-                <div class="card">
-                  <h3 class="pane-title">Session</h3>
-                  <button class="big-btn" type="button" id="project-export"><svg class="ic"><use href="#i-download"/></svg><span><b>Exporter la session .JSON</b><small>Tous les racks, l’onglet actif et la disposition</small></span></button>
-                  <button class="big-btn" type="button" id="project-import"><svg class="ic"><use href="#i-upload"/></svg><span><b>Importer .JSON</b><small>Session complète ou rack seul</small></span></button>
-                  <input id="project-file" type="file" accept="application/json,.json" hidden>
-                  <p class="note">Sauvegarde automatique dans ce navigateur.</p>
-                </div>
-                <div class="card">
-                  <h3 class="pane-title">Fiche du rack</h3>
-                  <dl class="sheet">
-                    <div><dt>Style</dt><dd id="meta-style">—</dd></div>
-                    <div><dt>Gamme</dt><dd id="meta-key">—</dd></div>
-                    <div><dt>Tempo</dt><dd id="meta-tempo">—</dd></div>
-                    <div><dt>Signature</dt><dd id="meta-seed">—</dd></div>
-                    <div><dt>Durée</dt><dd id="meta-duration">—</dd></div>
-                    <div><dt>Câbles</dt><dd id="meta-cables">—</dd></div>
-                    <div><dt>Rendu</dt><dd>Rust · WAV 24 bits · 44,1 kHz</dd></div>
-                  </dl>
-                </div>
-              </div>
-            </div>
-
-            <div class="pane pane-help" data-pane="help" hidden>
+            <div class="pane pane-help" data-pane="help">
               <div class="help-grid">
                 <div class="card">
                   <h3 class="pane-title">Démarrer</h3>
-                  <ol class="steps-list">
-                    <li>Choisissez un <b>style</b> (ou <b>Tous</b>).</li>
-                    <li>Appuyez sur <b>Aléatoire</b> : un rack câblé arrive et joue.</li>
-                    <li>Suivez les câbles, tournez les boutons, cliquez les pas.</li>
-                    <li>Agencez les 8 mesures, mixez, exportez.</li>
-                  </ol>
+                  <p>Choisissez un <b>style</b> puis <b>Aléatoire</b> : un patch complet est construit, avec ses modules, ses câbles et ses motifs. Chaque Aléatoire donne d’autres modules et un autre câblage.</p>
+                  <p><b>Variation</b> garde le patch et change les motifs et les réglages, plus ou moins fort (S, M, W). <b>Boutons aléatoires</b> relance tous les réglages.</p>
+                  <p>Les <b>parties</b> (Kick, Snare, Bass…) ajoutent ou retirent un petit patch branché sur une voie du mélangeur. Le cadenas protège une partie des changements.</p>
+                </div>
+                <div class="card">
+                  <h3 class="pane-title">Câbler</h3>
+                  <p>Glissez d’une <b>sortie</b> vers une <b>entrée</b>. Plusieurs câbles sur une entrée s’additionnent. Clic sur un câble puis Suppr pour le retirer. Double-clic sur une prise : retirer tous ses câbles.</p>
+                  <p>Survolez un bouton ou une prise pour savoir ce qu’il fait. Clic droit sur un module : le supprimer ou le dupliquer.</p>
+                  <p>La barre de gauche ouvre la <b>bibliothèque</b> : séquenceurs, sources, batterie, filtres, modulation, effets, mixage.</p>
                 </div>
                 <div class="card">
                   <h3 class="pane-title">Raccourcis</h3>
                   <table class="keys-table">
-                    <tr><td><kbd>Espace</kbd></td><td>Lire / pause</td></tr>
-                    <tr><td><kbd>R</kbd></td><td>Rack aléatoire</td></tr>
+                    <tr><td><kbd>Espace</kbd></td><td>Lecture / stop</td></tr>
+                    <tr><td><kbd>R</kbd></td><td>Aléatoire</td></tr>
                     <tr><td><kbd>V</kbd></td><td>Variation</td></tr>
                     <tr><td><kbd>K</kbd></td><td>Boutons aléatoires</td></tr>
-                    <tr><td><kbd>S</kbd></td><td>Sons aléatoires</td></tr>
-                    <tr><td><kbd>Z</kbd> · <kbd>Ctrl</kbd>+<kbd>Z</kbd></td><td>Annuler</td></tr>
-                    <tr><td><kbd>Ctrl</kbd>+<kbd>S</kbd></td><td>Exporter le mix</td></tr>
-                    <tr><td><kbd>Suppr</kbd></td><td>Retirer le câble choisi</td></tr>
-                    <tr><td><kbd>Ctrl</kbd>+molette</td><td>Zoom du rack</td></tr>
-                    <tr><td>Double-clic bouton</td><td>Valeur par défaut</td></tr>
-                    <tr><td>Clic droit voie</td><td>Aller à la source dans le rack</td></tr>
-                    <tr><td>MIDI learn</td><td>Clic sur un bouton puis tourner un contrôleur</td></tr>
+                    <tr><td><kbd>Z</kbd></td><td>Annuler</td></tr>
+                    <tr><td><kbd>Suppr</kbd></td><td>Retirer le câble ou le module choisi</td></tr>
+                    <tr><td><kbd>Ctrl/Cmd + S</kbd></td><td>Export WAV</td></tr>
+                    <tr><td>Double-clic sur un bouton</td><td>Valeur par défaut</td></tr>
                   </table>
                 </div>
                 <div class="card">
-                  <h3 class="pane-title">Sons</h3>
-                  <p>Chaque voix a plusieurs <b>modèles</b> : flèches <b>◀ ▶</b> en haut du module. Kick 808, 909, rumble, hardkick · clap, snare, rim, tom · metal, noise, ride, shaker · basse et lead analog, supersaw, FM, PWM, fold, reese, pluck · nappe strings, organ, glass, vox, drone.</p>
-                  <p>Le bouton <b>TIMBRE</b> change le caractère du modèle, <b>LP / BP / HP</b> le type de filtre, <b>CRUSH</b> (module drive) abîme tout le bus. <b>Sons aléatoires</b> relance les modèles sans toucher aux motifs.</p>
-                </div>
-                <div class="card">
                   <h3 class="pane-title">À propos</h3>
-                  <p>ModulaWrecked est une alternative <b>open source et gratuite</b> (licence MIT) à Modu Rand. Moteur audio en Rust, compilé en WebAssembly : tout le son est calculé dans votre navigateur.</p>
+                  <p>ModulaWrecked est une alternative <b>open source et gratuite</b> (licence MIT) à Modu Rand. Le son est calculé en temps réel dans votre navigateur (AudioWorklet).</p>
                   <p class="note">Projet indépendant, non affilié à Modu Rand. Aucun code, aucune image ni aucun logo de Modu Rand n’est utilisé.</p>
                   <a class="link-btn" href="https://github.com/gothfeetenjoyer/ModulaWrecked" target="_blank" rel="noopener"><svg class="ic"><use href="#i-github"/></svg>Code source</a>
                 </div>
@@ -319,7 +245,7 @@
     <div class="boot-inner">
       <span class="boot-logo"><svg class="snake" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 32" shape-rendering="crispEdges"><rect x="10" y="2" width="28" height="1" class="px1"/><rect x="10" y="3" width="2" height="1" class="px1"/><rect x="13" y="3" width="1" height="1" class="px1"/><rect x="15" y="3" width="1" height="1" class="px1"/><rect x="17" y="3" width="1" height="1" class="px1"/><rect x="19" y="3" width="1" height="1" class="px1"/><rect x="21" y="3" width="1" height="1" class="px1"/><rect x="23" y="3" width="1" height="1" class="px1"/><rect x="25" y="3" width="1" height="1" class="px1"/><rect x="27" y="3" width="1" height="1" class="px1"/><rect x="29" y="3" width="1" height="1" class="px1"/><rect x="31" y="3" width="1" height="1" class="px1"/><rect x="33" y="3" width="1" height="1" class="px1"/><rect x="35" y="3" width="1" height="1" class="px1"/><rect x="37" y="3" width="1" height="1" class="px1"/><rect x="10" y="4" width="1" height="1" class="px1"/><rect x="12" y="4" width="26" height="1" class="px1"/><rect x="10" y="5" width="3" height="1" class="px1"/><rect x="35" y="5" width="1" height="1" class="px1"/><rect x="37" y="5" width="1" height="1" class="px1"/><rect x="10" y="6" width="1" height="1" class="px1"/><rect x="12" y="6" width="1" height="1" class="px1"/><rect x="14" y="6" width="20" height="1" class="px1"/><rect x="35" y="6" width="3" height="1" class="px1"/><rect x="10" y="7" width="3" height="1" class="px1"/><rect x="14" y="7" width="2" height="1" class="px1"/><rect x="17" y="7" width="1" height="1" class="px1"/><rect x="19" y="7" width="1" height="1" class="px1"/><rect x="21" y="7" width="1" height="1" class="px1"/><rect x="23" y="7" width="1" height="1" class="px1"/><rect x="25" y="7" width="1" height="1" class="px1"/><rect x="27" y="7" width="1" height="1" class="px1"/><rect x="29" y="7" width="1" height="1" class="px1"/><rect x="31" y="7" width="1" height="1" class="px1"/><rect x="33" y="7" width="1" height="1" class="px1"/><rect x="35" y="7" width="1" height="1" class="px1"/><rect x="37" y="7" width="1" height="1" class="px1"/><rect x="10" y="8" width="1" height="1" class="px1"/><rect x="12" y="8" width="1" height="1" class="px1"/><rect x="14" y="8" width="1" height="1" class="px1"/><rect x="16" y="8" width="18" height="1" class="px1"/><rect x="35" y="8" width="3" height="1" class="px1"/><rect x="10" y="9" width="3" height="1" class="px1"/><rect x="14" y="9" width="3" height="1" class="px1"/><rect x="31" y="9" width="1" height="1" class="px1"/><rect x="33" y="9" width="1" height="1" class="px1"/><rect x="35" y="9" width="1" height="1" class="px1"/><rect x="37" y="9" width="1" height="1" class="px1"/><rect x="10" y="10" width="1" height="1" class="px1"/><rect x="12" y="10" width="1" height="1" class="px1"/><rect x="14" y="10" width="1" height="1" class="px1"/><rect x="16" y="10" width="1" height="1" class="px1"/><rect x="31" y="10" width="3" height="1" class="px1"/><rect x="35" y="10" width="3" height="1" class="px1"/><rect x="10" y="11" width="3" height="1" class="px1"/><rect x="14" y="11" width="3" height="1" class="px1"/><rect x="19" y="11" width="10" height="1" class="px1"/><rect x="31" y="11" width="1" height="1" class="px1"/><rect x="33" y="11" width="1" height="1" class="px1"/><rect x="35" y="11" width="1" height="1" class="px1"/><rect x="37" y="11" width="1" height="1" class="px1"/><rect x="10" y="12" width="1" height="1" class="px1"/><rect x="12" y="12" width="1" height="1" class="px1"/><rect x="14" y="12" width="1" height="1" class="px1"/><rect x="16" y="12" width="1" height="1" class="px1"/><rect x="19" y="12" width="1" height="1" class="px1"/><rect x="28" y="12" width="1" height="1" class="px1"/><rect x="31" y="12" width="3" height="1" class="px1"/><rect x="35" y="12" width="3" height="1" class="px1"/><rect x="10" y="13" width="3" height="1" class="px1"/><rect x="14" y="13" width="3" height="1" class="px1"/><rect x="19" y="13" width="1" height="1" class="px1"/><rect x="28" y="13" width="1" height="1" class="px1"/><rect x="31" y="13" width="1" height="1" class="px1"/><rect x="33" y="13" width="1" height="1" class="px1"/><rect x="35" y="13" width="1" height="1" class="px1"/><rect x="37" y="13" width="1" height="1" class="px1"/><rect x="10" y="14" width="1" height="1" class="px1"/><rect x="12" y="14" width="1" height="1" class="px1"/><rect x="14" y="14" width="1" height="1" class="px1"/><rect x="16" y="14" width="1" height="1" class="px1"/><rect x="19" y="14" width="1" height="1" class="px1"/><rect x="28" y="14" width="1" height="1" class="px1"/><rect x="31" y="14" width="3" height="1" class="px1"/><rect x="35" y="14" width="3" height="1" class="px1"/><rect x="10" y="15" width="3" height="1" class="px1"/><rect x="14" y="15" width="3" height="1" class="px1"/><rect x="19" y="15" width="1" height="1" class="px1"/><rect x="28" y="15" width="1" height="1" class="px1"/><rect x="31" y="15" width="1" height="1" class="px1"/><rect x="33" y="15" width="1" height="1" class="px1"/><rect x="35" y="15" width="1" height="1" class="px1"/><rect x="37" y="15" width="1" height="1" class="px1"/><rect x="10" y="16" width="1" height="1" class="px1"/><rect x="12" y="16" width="1" height="1" class="px1"/><rect x="14" y="16" width="1" height="1" class="px1"/><rect x="16" y="16" width="1" height="1" class="px1"/><rect x="19" y="16" width="5" height="1" class="px1"/><rect x="28" y="16" width="1" height="1" class="px1"/><rect x="31" y="16" width="3" height="1" class="px1"/><rect x="35" y="16" width="3" height="1" class="px1"/><rect x="10" y="17" width="3" height="1" class="px1"/><rect x="14" y="17" width="3" height="1" class="px1"/><rect x="28" y="17" width="1" height="1" class="px1"/><rect x="31" y="17" width="1" height="1" class="px1"/><rect x="33" y="17" width="1" height="1" class="px1"/><rect x="35" y="17" width="1" height="1" class="px1"/><rect x="37" y="17" width="1" height="1" class="px1"/><rect x="10" y="18" width="1" height="1" class="px1"/><rect x="12" y="18" width="1" height="1" class="px1"/><rect x="14" y="18" width="1" height="1" class="px1"/><rect x="16" y="18" width="1" height="1" class="px1"/><rect x="28" y="18" width="1" height="1" class="px1"/><rect x="31" y="18" width="3" height="1" class="px1"/><rect x="35" y="18" width="3" height="1" class="px1"/><rect x="10" y="19" width="3" height="1" class="px1"/><rect x="14" y="19" width="7" height="1" class="px1"/><rect x="28" y="19" width="1" height="1" class="px1"/><rect x="31" y="19" width="1" height="1" class="px1"/><rect x="33" y="19" width="1" height="1" class="px1"/><rect x="35" y="19" width="1" height="1" class="px1"/><rect x="37" y="19" width="1" height="1" class="px1"/><rect x="10" y="20" width="1" height="1" class="px1"/><rect x="12" y="20" width="1" height="1" class="px1"/><rect x="14" y="20" width="1" height="1" class="px1"/><rect x="16" y="20" width="1" height="1" class="px1"/><rect x="18" y="20" width="1" height="1" class="px1"/><rect x="20" y="20" width="9" height="1" class="px1"/><rect x="31" y="20" width="3" height="1" class="px1"/><rect x="35" y="20" width="3" height="1" class="px1"/><rect x="10" y="21" width="3" height="1" class="px1"/><rect x="14" y="21" width="7" height="1" class="px1"/><rect x="31" y="21" width="1" height="1" class="px1"/><rect x="33" y="21" width="1" height="1" class="px1"/><rect x="35" y="21" width="1" height="1" class="px1"/><rect x="37" y="21" width="1" height="1" class="px1"/><rect x="10" y="22" width="1" height="1" class="px1"/><rect x="12" y="22" width="1" height="1" class="px1"/><rect x="31" y="22" width="3" height="1" class="px1"/><rect x="35" y="22" width="3" height="1" class="px1"/><rect x="4" y="23" width="28" height="1" class="px1"/><rect x="33" y="23" width="1" height="1" class="px1"/><rect x="35" y="23" width="1" height="1" class="px1"/><rect x="37" y="23" width="1" height="1" class="px1"/><rect x="2" y="24" width="9" height="1" class="px1"/><rect x="12" y="24" width="1" height="1" class="px1"/><rect x="14" y="24" width="1" height="1" class="px1"/><rect x="16" y="24" width="1" height="1" class="px1"/><rect x="18" y="24" width="1" height="1" class="px1"/><rect x="20" y="24" width="1" height="1" class="px1"/><rect x="22" y="24" width="1" height="1" class="px1"/><rect x="24" y="24" width="1" height="1" class="px1"/><rect x="26" y="24" width="1" height="1" class="px1"/><rect x="28" y="24" width="1" height="1" class="px1"/><rect x="30" y="24" width="1" height="1" class="px1"/><rect x="32" y="24" width="2" height="1" class="px1"/><rect x="35" y="24" width="3" height="1" class="px1"/><rect x="1" y="25" width="4" height="1" class="px1"/><rect x="7" y="25" width="27" height="1" class="px1"/><rect x="35" y="25" width="1" height="1" class="px1"/><rect x="37" y="25" width="1" height="1" class="px1"/><rect x="0" y="26" width="11" height="1" class="px1"/><rect x="35" y="26" width="3" height="1" class="px1"/><rect x="0" y="27" width="1" height="1" class="px1"/><rect x="10" y="27" width="26" height="1" class="px1"/><rect x="37" y="27" width="1" height="1" class="px1"/><rect x="10" y="28" width="3" height="1" class="px1"/><rect x="14" y="28" width="1" height="1" class="px1"/><rect x="16" y="28" width="1" height="1" class="px1"/><rect x="18" y="28" width="1" height="1" class="px1"/><rect x="20" y="28" width="1" height="1" class="px1"/><rect x="22" y="28" width="1" height="1" class="px1"/><rect x="24" y="28" width="1" height="1" class="px1"/><rect x="26" y="28" width="1" height="1" class="px1"/><rect x="28" y="28" width="1" height="1" class="px1"/><rect x="30" y="28" width="1" height="1" class="px1"/><rect x="32" y="28" width="1" height="1" class="px1"/><rect x="34" y="28" width="1" height="1" class="px1"/><rect x="36" y="28" width="2" height="1" class="px1"/><rect x="0" y="29" width="1" height="1" class="px1"/><rect x="10" y="29" width="28" height="1" class="px1"/><rect x="0" y="30" width="11" height="1" class="px1"/><rect x="1" y="31" width="9" height="1" class="px1"/><rect x="12" y="3" width="1" height="1" class="px2"/><rect x="14" y="3" width="1" height="1" class="px2"/><rect x="16" y="3" width="1" height="1" class="px2"/><rect x="18" y="3" width="1" height="1" class="px2"/><rect x="20" y="3" width="1" height="1" class="px2"/><rect x="22" y="3" width="1" height="1" class="px2"/><rect x="24" y="3" width="1" height="1" class="px2"/><rect x="26" y="3" width="1" height="1" class="px2"/><rect x="28" y="3" width="1" height="1" class="px2"/><rect x="30" y="3" width="1" height="1" class="px2"/><rect x="32" y="3" width="1" height="1" class="px2"/><rect x="34" y="3" width="1" height="1" class="px2"/><rect x="36" y="3" width="1" height="1" class="px2"/><rect x="11" y="4" width="1" height="1" class="px2"/><rect x="36" y="5" width="1" height="1" class="px2"/><rect x="11" y="6" width="1" height="1" class="px2"/><rect x="16" y="7" width="1" height="1" class="px2"/><rect x="18" y="7" width="1" height="1" class="px2"/><rect x="20" y="7" width="1" height="1" class="px2"/><rect x="22" y="7" width="1" height="1" class="px2"/><rect x="24" y="7" width="1" height="1" class="px2"/><rect x="26" y="7" width="1" height="1" class="px2"/><rect x="30" y="7" width="1" height="1" class="px2"/><rect x="32" y="7" width="1" height="1" class="px2"/><rect x="11" y="8" width="1" height="1" class="px2"/><rect x="15" y="8" width="1" height="1" class="px2"/><rect x="32" y="9" width="1" height="1" class="px2"/><rect x="36" y="9" width="1" height="1" class="px2"/><rect x="11" y="10" width="1" height="1" class="px2"/><rect x="15" y="10" width="1" height="1" class="px2"/><rect x="32" y="11" width="1" height="1" class="px2"/><rect x="36" y="11" width="1" height="1" class="px2"/><rect x="11" y="12" width="1" height="1" class="px2"/><rect x="15" y="12" width="1" height="1" class="px2"/><rect x="32" y="13" width="1" height="1" class="px2"/><rect x="36" y="13" width="1" height="1" class="px2"/><rect x="11" y="14" width="1" height="1" class="px2"/><rect x="15" y="14" width="1" height="1" class="px2"/><rect x="32" y="15" width="1" height="1" class="px2"/><rect x="36" y="15" width="1" height="1" class="px2"/><rect x="11" y="16" width="1" height="1" class="px2"/><rect x="15" y="16" width="1" height="1" class="px2"/><rect x="32" y="17" width="1" height="1" class="px2"/><rect x="36" y="17" width="1" height="1" class="px2"/><rect x="11" y="18" width="1" height="1" class="px2"/><rect x="15" y="18" width="1" height="1" class="px2"/><rect x="32" y="19" width="1" height="1" class="px2"/><rect x="36" y="19" width="1" height="1" class="px2"/><rect x="15" y="20" width="1" height="1" class="px2"/><rect x="17" y="20" width="1" height="1" class="px2"/><rect x="19" y="20" width="1" height="1" class="px2"/><rect x="32" y="21" width="1" height="1" class="px2"/><rect x="36" y="21" width="1" height="1" class="px2"/><rect x="11" y="22" width="1" height="1" class="px2"/><rect x="32" y="23" width="1" height="1" class="px2"/><rect x="36" y="23" width="1" height="1" class="px2"/><rect x="11" y="24" width="1" height="1" class="px2"/><rect x="13" y="24" width="1" height="1" class="px2"/><rect x="15" y="24" width="1" height="1" class="px2"/><rect x="17" y="24" width="1" height="1" class="px2"/><rect x="19" y="24" width="1" height="1" class="px2"/><rect x="21" y="24" width="1" height="1" class="px2"/><rect x="23" y="24" width="1" height="1" class="px2"/><rect x="25" y="24" width="1" height="1" class="px2"/><rect x="27" y="24" width="1" height="1" class="px2"/><rect x="29" y="24" width="1" height="1" class="px2"/><rect x="31" y="24" width="1" height="1" class="px2"/><rect x="36" y="25" width="1" height="1" class="px2"/><rect x="36" y="27" width="1" height="1" class="px2"/><rect x="13" y="28" width="1" height="1" class="px2"/><rect x="15" y="28" width="1" height="1" class="px2"/><rect x="17" y="28" width="1" height="1" class="px2"/><rect x="19" y="28" width="1" height="1" class="px2"/><rect x="21" y="28" width="1" height="1" class="px2"/><rect x="23" y="28" width="1" height="1" class="px2"/><rect x="25" y="28" width="1" height="1" class="px2"/><rect x="27" y="28" width="1" height="1" class="px2"/><rect x="29" y="28" width="1" height="1" class="px2"/><rect x="31" y="28" width="1" height="1" class="px2"/><rect x="33" y="28" width="1" height="1" class="px2"/><rect x="35" y="28" width="1" height="1" class="px2"/><rect x="28" y="7" width="1" height="1" class="px3"/><rect x="36" y="7" width="1" height="1" class="px3"/><rect x="11" y="20" width="1" height="1" class="px3"/><rect x="5" y="25" width="2" height="1" class="px4"/><rect x="1" y="27" width="1" height="1" class="px5"/><rect x="3" y="27" width="1" height="1" class="px5"/><rect x="5" y="27" width="1" height="1" class="px5"/><rect x="7" y="27" width="1" height="1" class="px5"/><rect x="1" y="29" width="1" height="1" class="px5"/><rect x="3" y="29" width="1" height="1" class="px5"/><rect x="5" y="29" width="1" height="1" class="px5"/><rect x="7" y="29" width="1" height="1" class="px5"/></svg></span>
       <pre class="boot-log" id="boot-log">MODULAWRECKED // SYS BOOT
-&gt; CHARGEMENT DU MOTEUR RUST . . . . . OK
+&gt; MOTEUR TEMPS RÉEL . . . . . . . . OK
 &gt; MÉGASTRUCTURE NIVEAU 03 . . . . . . OK
 &gt; RECHERCHE NET TERMINAL GENE . . . . ÉCHEC
 &gt; SAFEGUARD . . . . . . . . . . . . . VEILLE
@@ -328,6 +254,8 @@
   </div>
   <div id="toast" class="toast" role="status" aria-live="polite"><span id="toast-text"></span><button id="toast-act" type="button" hidden></button></div>
   <div id="tip" class="tip" aria-hidden="true"></div>
+  <div id="ctx-menu" class="ctx-menu" hidden></div>
+  <input type="file" id="file-input" accept=".json,application/json" hidden>
   <noscript>
     <div class="noscript">ModulaWrecked a besoin de JavaScript pour fonctionner. Activez-le, puis rechargez la page.</div>
   </noscript>
