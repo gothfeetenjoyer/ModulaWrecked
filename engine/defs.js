@@ -525,6 +525,136 @@ export const DEFS = {
   },
 };
 
+export const WT_BANKS = ['analog', 'pwm', 'formant', 'organ', 'bell', 'vocal', 'digital', 'harsh', 'hollow', 'glass', 'sync', 'noise'];
+
+// Modules ajoutés en v5 (sources, effets, MIDI).
+Object.assign(DEFS, {
+  wavetable: {
+    cat: 'src', title: 'wavetable', w: 150,
+    hint: 'Oscillateur à tables d’ondes : 12 banques de 8 formes, POS fait glisser de l’une à l’autre (modulable), CRUSH abîme le son.',
+    params: {
+      bank: E('BANK', WT_BANKS, 0, { rnd: [0, 1] }),
+      pos: P('POS', 0, 1, 0.3, { size: 'lg', rnd: [0, 1] }),
+      oct: P('OCT', -3, 3, 0, { step: 1, rnd: false }),
+      amt: P('CV AMT', 0, 1, 0.5, { rnd: [0.2, 1] }),
+      crush: P('CRUSH', 0, 1, 0, { rnd: [0, 0.4] }),
+      sub: P('SUB', 0, 1, 0, { rnd: [0, 0.5] }),
+    },
+    ins: [['pitch', 'V/OCT'], ['pos', 'POS']],
+    outs: [['out', 'OUT']],
+  },
+  sampler: {
+    cat: 'src', title: 'sampler', w: 170, ui: 'sampler',
+    hint: 'Joue un fichier WAV (bouton CHARGER) ou le son intégré. CHOP choisit une tranche au hasard à chaque coup, REV joue à l’envers.',
+    params: {
+      tune: P('TUNE', -24, 24, 0, { unit: 'st', size: 'lg', rnd: [0.35, 0.65] }),
+      start: P('START', 0, 1, 0, { rnd: [0, 0.6] }),
+      len: P('LENGTH', 0.02, 1, 1, { rnd: [0.1, 1] }),
+      decay: P('DECAY', 0, 1, 1, { rnd: [0.3, 1] }),
+      chop: P('CHOP', 0, 1, 0, { rnd: [0, 0.8] }),
+      slices: P('SLICES', 2, 16, 8, { step: 1, rnd: [0.1, 1] }),
+      rev: B('REV', 0, { rnd: [0, 1] }),
+      level: LVL(),
+    },
+    ins: [['trig', 'TRIG'], ['pitch', 'V/OCT']],
+    outs: [['out', 'OUT']],
+  },
+  grains: {
+    cat: 'fx', title: 'grains', w: 160,
+    hint: 'Granulaire : découpe le son entrant en grains, les rejoue décalés, transposés et éparpillés. FREEZE fige la mémoire.',
+    params: {
+      size: P('SIZE', 0.01, 0.4, 0.08, { curve: 'exp', unit: 's', size: 'lg', rnd: [0.2, 0.8] }),
+      dens: P('DENSITY', 1, 60, 14, { curve: 'exp', rnd: [0.2, 0.8] }),
+      pitch: E('PITCH', ['-12', '-7', '-5', '0', '+5', '+7', '+12'], 3, { rnd: [0, 1] }),
+      spread: P('SPREAD', 0, 1, 0.4, { rnd: [0.1, 0.9] }),
+      mix: P('MIX', 0, 1, 0.5, { rnd: [0.3, 0.8] }),
+      freeze: B('FREEZE', 0, { rnd: false }),
+    },
+    ins: [['l', 'L'], ['r', 'R', 'l']],
+    outs: [['l', 'L'], ['r', 'R']],
+  },
+  looper: {
+    cat: 'fx', title: 'looper', w: 150,
+    hint: 'Boucleur calé sur la mesure : REC enregistre (ou ajoute) le son entrant, REV le joue à l’envers, SPEED change la vitesse et la hauteur.',
+    params: {
+      bars: E('BARS', ['1', '2', '4'], 1, { rnd: false }),
+      rec: B('REC', 0, { rnd: false }),
+      fb: P('KEEP', 0, 1, 0.85, { rnd: [0.5, 1] }),
+      speed: E('SPEED', ['×0.5', '×1', '×2'], 1, { rnd: [0, 1] }),
+      rev: B('REV', 0, { rnd: [0, 1] }),
+      mix: P('MIX', 0, 1, 0.5, { size: 'lg', rnd: [0.2, 0.8] }),
+    },
+    ins: [['l', 'L'], ['r', 'R', 'l'], ['rec', 'REC']],
+    outs: [['l', 'L'], ['r', 'R']],
+  },
+  vocoder: {
+    cat: 'filt', title: 'vocoder', w: 150,
+    hint: 'Vocodeur 16 bandes : l’enveloppe du MODULATEUR (voix, batterie, bruit) sculpte le PORTEUR (un synthé riche).',
+    params: {
+      q: P('Q', 0, 1, 0.5, { rnd: [0.2, 0.9] }),
+      rel: P('RELEASE', 0.005, 0.3, 0.04, { curve: 'exp', unit: 's', rnd: [0.1, 0.7] }),
+      shift: P('SHIFT', -1, 1, 0, { rnd: [0.3, 0.7] }),
+      mix: P('MIX', 0, 1, 1, { size: 'lg', rnd: [0.6, 1] }),
+    },
+    ins: [['car', 'CARRIER'], ['mod', 'MOD']],
+    outs: [['out', 'OUT']],
+  },
+  comp: {
+    cat: 'fx', title: 'comp', w: 140,
+    hint: 'Compresseur stéréo : resserre la dynamique. SC compresse d’après un autre signal (sidechain).',
+    params: {
+      thr: P('THRESH', -40, 0, -14, { unit: 'dB', size: 'lg', rnd: [0.4, 0.8] }),
+      ratio: P('RATIO', 1, 20, 4, { curve: 'exp', rnd: [0.2, 0.6] }),
+      atk: P('ATTACK', 0.0005, 0.08, 0.008, { curve: 'exp', unit: 's', rnd: [0.2, 0.7] }),
+      rel: P('RELEASE', 0.02, 1, 0.15, { curve: 'exp', unit: 's', rnd: [0.2, 0.7] }),
+      gain: P('MAKEUP', 0, 18, 4, { unit: 'dB', rnd: [0.1, 0.4] }),
+      mix: P('MIX', 0, 1, 1, { rnd: [0.6, 1] }),
+    },
+    ins: [['l', 'L'], ['r', 'R', 'l'], ['sc', 'SC']],
+    outs: [['l', 'L'], ['r', 'R']],
+  },
+  eq: {
+    cat: 'fx', title: 'eq', w: 140,
+    hint: 'Égaliseur 3 bandes stéréo : graves, médiums (fréquence réglable) et aigus.',
+    params: {
+      low: P('LOW', -15, 15, 0, { unit: 'dB', rnd: [0.35, 0.65] }),
+      mid: P('MID', -15, 15, 0, { unit: 'dB', rnd: [0.35, 0.65] }),
+      freq: P('MID FREQ', 200, 6000, 1000, { curve: 'exp', unit: 'Hz', rnd: [0.2, 0.8] }),
+      high: P('HIGH', -15, 15, 0, { unit: 'dB', rnd: [0.35, 0.65] }),
+    },
+    ins: [['l', 'L'], ['r', 'R', 'l']],
+    outs: [['l', 'L'], ['r', 'R']],
+  },
+  chorus: {
+    cat: 'fx', title: 'ensemble', w: 130,
+    hint: 'Chorus d’ensemble stéréo : trois voix modulées qui élargissent et épaississent le son.',
+    params: {
+      rate: P('RATE', 0.05, 6, 0.6, { curve: 'exp', unit: 'Hz', rnd: [0.1, 0.6] }),
+      depth: P('DEPTH', 0, 1, 0.5, { size: 'lg', rnd: [0.2, 0.9] }),
+      mix: P('MIX', 0, 1, 0.5, { rnd: [0.3, 0.8] }),
+    },
+    ins: [['l', 'L'], ['r', 'R', 'l']],
+    outs: [['l', 'L'], ['r', 'R']],
+  },
+  midiin: {
+    cat: 'seq', title: 'midi in', w: 130,
+    hint: 'Joue le rack depuis un clavier MIDI (ou un DAW) : hauteur, gate, vélocité et molette de modulation.',
+    params: {
+      chan: P('CHAN', 0, 16, 0, { step: 1, rnd: false }),
+      oct: P('OCT', -3, 3, 0, { step: 1, rnd: false }),
+    },
+    ins: [],
+    outs: [['pitch', 'PITCH'], ['gate', 'GATE'], ['vel', 'VEL'], ['mod', 'MOD']],
+  },
+  midiout: {
+    cat: 'seq', title: 'midi out', w: 120,
+    hint: 'Envoie des notes MIDI vers un DAW ou une machine : branchez une hauteur et un gate. Sortie choisie dans le panneau MIDI.',
+    params: { chan: P('CHAN', 1, 16, 1, { step: 1, rnd: false }) },
+    ins: [['pitch', 'PITCH'], ['gate', 'GATE'], ['vel', 'VEL', 0.8]],
+    outs: [],
+  },
+});
+
 // Position de bouton 0..1 ↔ valeur réelle.
 export function toNorm(d, v) {
   if (d.curve === 'exp') return Math.log(v / d.min) / Math.log(d.max / d.min);

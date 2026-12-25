@@ -6769,3 +6769,360 @@ kbd {
 .jk {
   touch-action: none;
 }
+
+/* ---- v5 : arrangeur ---- */
+.arrange {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+
+.ar-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--line);
+}
+
+.ar-song {
+  border: 1px solid var(--line);
+  background: var(--panel-2);
+  color: var(--ink);
+  padding: 5px 10px;
+  font: 600 12px var(--sans, inherit);
+  cursor: pointer;
+}
+
+.ar-song.on {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}
+
+.ar-label {
+  font: 600 10px var(--mono);
+  letter-spacing: 0.08em;
+  color: var(--ink-2);
+  text-transform: uppercase;
+}
+
+.ar-top .seg-mini .mbtn {
+  padding: 3px 8px;
+  font-size: 10.5px;
+}
+
+.ar-top .seg-mini .mbtn.on {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}
+
+.ar-hint {
+  font-size: 11px;
+  color: var(--ink-2);
+}
+
+.ar-grid {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 6px 10px 12px;
+}
+
+.ar-row {
+  display: grid;
+  grid-template-columns: 230px 1fr;
+  gap: 8px;
+  align-items: stretch;
+  margin-bottom: 4px;
+}
+
+.ar-row.active .ar-lab b {
+  color: var(--accent);
+}
+
+.ar-lab {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  font-size: 12px;
+}
+
+.ar-lane .ar-lab {
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  font: 600 10px var(--mono);
+  color: var(--ink-2);
+  padding-left: 12px;
+}
+
+.ar-clips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+}
+
+.ar-clip,
+.ar-add {
+  border: 1px solid var(--line);
+  background: var(--panel-2);
+  color: var(--ink);
+  font: 600 10.5px var(--mono);
+  padding: 2px 6px;
+  cursor: pointer;
+}
+
+.ar-clip {
+  border-left: 4px solid var(--c);
+}
+
+.ar-clip.on {
+  background: var(--c);
+  color: #111;
+}
+
+.ar-add {
+  color: var(--ink-2);
+  border-style: dashed;
+}
+
+.ar-cells {
+  display: grid;
+  grid-template-columns: repeat(var(--bars), minmax(22px, 1fr));
+  gap: 2px;
+  min-width: calc(var(--bars) * 24px);
+}
+
+.ar-num {
+  font: 600 9px var(--mono);
+  color: var(--ink-2);
+  text-align: center;
+  padding-bottom: 2px;
+}
+
+.ar-num.major {
+  color: var(--ink);
+}
+
+.ar-num.cur {
+  color: var(--accent);
+}
+
+.ar-cell {
+  height: 30px;
+  border: 1px solid var(--line);
+  background: var(--panel-2);
+  position: relative;
+  cursor: pointer;
+  font: 700 9px var(--mono);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #111;
+  touch-action: none;
+  user-select: none;
+}
+
+.ar-cell.full {
+  background: var(--c);
+  border-color: var(--c);
+}
+
+.ar-cell.glide::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(to top right, transparent 46%, rgba(0, 0, 0, 0.55) 48% 52%, transparent 54%);
+}
+
+.ar-cell.fin::after,
+.ar-cell.fout::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(to right, rgba(0, 0, 0, 0.6), transparent);
+}
+
+.ar-cell.fout::after {
+  background: linear-gradient(to left, rgba(0, 0, 0, 0.6), transparent);
+}
+
+.ar-cell.cur {
+  outline: 2px solid var(--green);
+  outline-offset: -2px;
+}
+
+.ar-pt {
+  height: 34px;
+  background: var(--cell);
+  position: relative;
+  cursor: ns-resize;
+  touch-action: none;
+}
+
+.ar-pt i {
+  position: absolute;
+  left: 2px;
+  right: 2px;
+  bottom: 0;
+  background: var(--accent);
+  opacity: 0.85;
+}
+
+.ar-x {
+  border: 0;
+  background: transparent;
+  color: var(--ink-2);
+  cursor: pointer;
+}
+
+/* ---- v5 : banque ---- */
+.bank {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 8px;
+  padding: 10px;
+  overflow: auto;
+  max-height: 100%;
+}
+
+.bank-card {
+  display: flex;
+  border: 1px solid var(--line);
+  background: var(--panel-2);
+}
+
+.bank-main {
+  flex: 1;
+  text-align: left;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  cursor: pointer;
+}
+
+.bank-main b {
+  font-family: var(--display, var(--mono));
+  letter-spacing: 0.04em;
+}
+
+.bank-main small {
+  font: 600 9.5px var(--mono);
+  color: var(--accent);
+  text-transform: uppercase;
+}
+
+.bank-main span {
+  font-size: 11.5px;
+  color: var(--ink-2);
+}
+
+.bank-new {
+  width: 34px;
+  border: 0;
+  border-left: 1px solid var(--line);
+  background: transparent;
+  color: var(--ink);
+  font-size: 18px;
+  cursor: pointer;
+}
+
+.bank-card:hover {
+  border-color: var(--accent);
+}
+
+/* ---- v5 : MIDI ---- */
+.midi-pane {
+  padding: 10px;
+  overflow: auto;
+  max-height: 100%;
+}
+
+.midi-cols {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 10px;
+}
+
+.midi-pane ul {
+  margin: 0;
+  padding-left: 16px;
+  font-size: 12px;
+  line-height: 1.7;
+}
+
+.midi-pane select {
+  width: 100%;
+  background: var(--panel-2);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  padding: 5px;
+}
+
+body.midi-learning .kn {
+  outline: 1px dashed var(--accent);
+  outline-offset: 2px;
+}
+
+.kn.armed {
+  outline: 2px solid var(--accent) !important;
+  animation: armed 0.6s steps(2) infinite;
+}
+
+@keyframes armed {
+  50% {
+    outline-color: transparent;
+  }
+}
+
+/* ---- v5 : sampler, transport ---- */
+.smp-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: auto;
+}
+
+.smp-load {
+  flex: none;
+  padding: 2px 6px;
+  font-size: 8px;
+}
+
+.smp-name {
+  font: 600 8px var(--mono);
+  color: var(--mod-ink-2);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pos-loop {
+  border: 1px solid transparent;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 6px;
+}
+
+.pos-loop[aria-pressed='true'] {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+#rack {
+  touch-action: pan-x pan-y;
+}

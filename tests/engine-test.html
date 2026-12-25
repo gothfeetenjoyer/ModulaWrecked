@@ -20,7 +20,7 @@ function harness(type) {
   const tid = type === 'output' ? 'out' : (mods.find(m => m.id === 'T') ? 'T' : mods.find(m => m.type === type).id);
   const src = { clk: ['clk','s16'], reset: ['clk','reset'], trig: ['drm','a'], gate: ['seq','gate'], open: ['drm','b'], pitch: ['seq','cv'], acc: ['seq','acc'], slide: ['seq','acc'],
     in: ['osc','saw'], l: ['osc','saw'], r: ['osc','sq'], a: ['osc','saw'], b: ['osc','sin'], c: ['lfo','tri'], d: ['lfo','sq'], sc: ['drm','a'],
-    cv: ['lfo','sin'], cut: ['lfo','sin'], index: ['lfo','sin'], fm: ['lfo','sin'], pwm: ['lfo','sin'], rate: ['lfo','sin'], trans: ['lfo','sq'] };
+    car: ['osc','saw'], mod: ['drm','a'], pos: ['lfo','sin'], rec: ['clk','bar'], cv: ['lfo','sin'], cut: ['lfo','sin'], index: ['lfo','sin'], fm: ['lfo','sin'], pwm: ['lfo','sin'], rate: ['lfo','sin'], trans: ['lfo','sq'] };
   if (tid === 'T') for (const [k] of def.ins) { const s = src[k] || (k.startsWith('in') ? ['osc','saw'] : null); if (s) cables.push([s[0], s[1], 'T', k]); }
   if (type === 'mixer') for (let i = 1; i <= 8; i++) cables.push(['osc','saw','T','in' + i]);
   if (type !== 'output') {

@@ -13,8 +13,8 @@
       document.documentElement.setAttribute('data-theme', mwPrefs.v === 3 && mwPrefs.theme === 'light' ? 'light' : 'dark');
     } catch (e) { /* préférences indisponibles */ }
   </script>
-  <link rel="stylesheet" href="style.css?v=500">
-  <script type="module" src="app.js?v=500"></script>
+  <link rel="stylesheet" href="style.css?v=501">
+  <script type="module" src="app.js?v=501"></script>
 </head>
 <body>
   <svg class="sprite" aria-hidden="true" focusable="false">
@@ -73,7 +73,7 @@
       <div class="pos-box" title="Position : mesure . temps . double-croche">
         <span class="pos-readout" id="pos-readout">1.1.1</span>
         <span class="pos-bars" id="pos-bars" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span>
-        <span class="pos-loop"><svg class="ic"><use href="#i-loop"/></svg>8 mesures</span>
+        <button class="pos-loop" id="song-btn" type="button" title="Boucle de 8 mesures ou mode morceau (arrangeur)" aria-pressed="false"><svg class="ic"><use href="#i-loop"/></svg><span id="song-label">BOUCLE</span></button>
       </div>
 
       <div class="scope deco" aria-hidden="true"><span class="scope-lab">SIG/OUT</span><svg viewBox="0 0 120 28" preserveAspectRatio="none"><path class="scope-grid" d="M0 14H120M30 0V28M60 0V28M90 0V28"/><polyline id="scope-line" points="0,14 120,14"/></svg></div>
@@ -88,9 +88,13 @@
 
       <div class="tb-exports" role="group" aria-label="Exports">
         <button class="tb-pill" type="button" data-act="export-wav" title="Enregistrer 8 mesures du rack en WAV 24 bits (Ctrl/Cmd + S)"><svg class="ic"><use href="#i-download"/></svg>WAV</button>
+        <button class="tb-pill" type="button" data-act="export-stems" title="Une piste WAV par partie, dans un ZIP">Stems</button>
+        <button class="tb-pill" type="button" data-act="export-midi" title="Fichier MIDI : une piste par partie">MIDI</button>
+        <button class="tb-pill" type="button" data-act="share" title="Copier un lien qui contient le rack affiché">Partager</button>
         <button class="tb-pill" type="button" data-act="save-project" title="Enregistrer la session (tous les racks) dans un fichier .json">Projet</button>
         <button class="tb-pill" type="button" data-act="open-project" title="Ouvrir un fichier de session .json"><svg class="ic"><use href="#i-upload"/></svg></button>
       </div>
+      <button class="tb-pill tb-learn" id="midi-learn" type="button" title="MIDI learn : cliquez un bouton du rack puis tournez un contrôleur MIDI" aria-pressed="false"><span class="learn-box" aria-hidden="true"></span>MIDI learn</button>
       <button class="tb-btn" id="theme-btn" type="button" title="Thème clair / sombre" aria-label="Changer de thème"><svg class="ic"><use href="#i-contrast"/></svg></button>
     </header>
 
@@ -181,14 +185,27 @@
           <div class="dock-grip" id="dock-grip" title="Glisser pour redimensionner" aria-hidden="true"></div>
           <div class="dock-head">
             <div class="dock-tabs" role="tablist" aria-label="Panneaux">
+              <button class="dock-tab" type="button" role="tab" data-tab="arrange">Arrangeur</button>
               <button class="dock-tab" type="button" role="tab" data-tab="mix">Mixeur</button>
               <button class="dock-tab" type="button" role="tab" data-tab="cables">Câbles <span class="tab-count" id="cables-count">0</span></button>
+              <button class="dock-tab" type="button" role="tab" data-tab="bank">Banque</button>
+              <button class="dock-tab" type="button" role="tab" data-tab="midi">MIDI</button>
               <button class="dock-tab" type="button" role="tab" data-tab="help">Aide</button>
             </div>
             <button class="dock-toggle" id="dock-toggle" type="button" title="Replier / déplier le panneau" aria-label="Replier le panneau"><svg class="ic"><use href="#i-chev"/></svg></button>
           </div>
 
           <div class="dock-body">
+            <div class="pane pane-arrange" data-pane="arrange">
+              <div class="arrange" id="arrange"></div>
+            </div>
+            <div class="pane pane-bank" data-pane="bank">
+              <div class="pane-bar"><span class="pane-hint">Racks prêts à jouer. Clic : remplacer le rack affiché · + : l’ouvrir dans un nouveau rack.</span></div>
+              <div class="bank" id="bank"></div>
+            </div>
+            <div class="pane pane-midi" data-pane="midi">
+              <div class="midi-pane" id="midi-pane"></div>
+            </div>
             <div class="pane pane-mix" data-pane="mix">
               <div class="rack-mixer" id="rack-mixer"></div>
             </div>
@@ -209,6 +226,12 @@
                   <p>Glissez d’une <b>sortie</b> vers une <b>entrée</b>. Plusieurs câbles sur une entrée s’additionnent. Clic sur un câble puis Suppr pour le retirer. Double-clic sur une prise : retirer tous ses câbles.</p>
                   <p>Survolez un bouton ou une prise pour savoir ce qu’il fait. Clic droit sur un module : le supprimer ou le dupliquer.</p>
                   <p>La barre de gauche ouvre la <b>bibliothèque</b> : séquenceurs, sources, batterie, filtres, modulation, effets, mixage.</p>
+                </div>
+                <div class="card">
+                  <h3 class="pane-title">Arranger et exporter</h3>
+                  <p>Dans l’<b>Arrangeur</b>, <b>Capturer</b> fige l’état du rack dans un clip, <b>+ Var</b> en crée une variation. Peignez les clips sur la ligne du temps ; les outils <b>Glissé</b> et <b>Fondu</b> font évoluer les réglages ou le volume pendant la mesure. Clic droit sur un bouton : <b>Automatiser</b>.</p>
+                  <p>Le bouton <b>BOUCLE / MORCEAU</b> du transport passe en mode morceau. Les exports WAV, Stems et MIDI suivent ce mode. <b>Partager</b> copie un lien qui contient le rack.</p>
+                  <p><b>MIDI learn</b> : cliquez un bouton puis tournez un contrôleur. Le module <b>MIDI IN</b> joue le rack au clavier, <b>MIDI OUT</b> envoie des notes vers un DAW.</p>
                 </div>
                 <div class="card">
                   <h3 class="pane-title">Raccourcis</h3>
@@ -256,6 +279,7 @@
   <div id="tip" class="tip" aria-hidden="true"></div>
   <div id="ctx-menu" class="ctx-menu" hidden></div>
   <input type="file" id="file-input" accept=".json,application/json" hidden>
+  <input type="file" id="sample-input" accept="audio/*,.wav,.mp3,.ogg,.flac,.aiff" hidden>
   <noscript>
     <div class="noscript">ModulaWrecked a besoin de JavaScript pour fonctionner. Activez-le, puis rechargez la page.</div>
   </noscript>

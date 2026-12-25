@@ -10,7 +10,7 @@ import {
 } from './gen.js';
 import * as decor from './decor.js';
 
-const VERSION = '5.0.0-dev';
+const VERSION = '5.0.0';
 const STORE = 'modulawrecked-v5';
 const UI_STORE = 'modulawrecked-ui';
 const MAX_RACKS = 16;
@@ -44,7 +44,7 @@ function loadUi() {
     styleId: typeof p.styleId5 === 'string' ? p.styleId5 : 'techno',
     amount: Number(p.amount) || 0.3,
     dock: p.dock5 || 'mix',
-    dockOpen: p.dockOpen5 !== false,
+    dockOpen: p.dockOpen5 === undefined ? window.innerWidth > 760 : p.dockOpen5 !== false,
     tool: 'select',
   };
 }
@@ -120,6 +120,7 @@ function makeRack(styleId, seed = newSeed(), keep = null) {
   if (keep) for (const part of keep.locked) transplant(keep, r, part);
   autoLayout(r);
   colorCables(r);
+  ensureArr(r);
   return r;
 }
 
@@ -186,7 +187,7 @@ function colorCables(r) {
 
 function newSession() {
   const r = makeRack(ui.styleId === 'any' ? 'techno' : ui.styleId);
-  return { v: 5, racks: [r], active: 0, bpm: r.bpm, swing: r.swing, master: 0.9 };
+  return { v: 5, racks: [r], active: 0, bpm: r.bpm, swing: r.swing, master: 0.9, song: { on: false, bars: 16 } };
 }
 
 function loadSession() {
@@ -195,6 +196,7 @@ function loadSession() {
     if (s && s.v === 5 && Array.isArray(s.racks) && s.racks.length) {
       s.active = clamp(s.active | 0, 0, s.racks.length - 1);
       for (const r of s.racks) sanitizeRack(r);
+      s.song = s.song && SONG_LENGTHS.includes(s.song.bars) ? { on: !!s.song.on, bars: s.song.bars } : { on: false, bars: 16 };
       return s;
     }
   } catch (e) {
@@ -215,6 +217,7 @@ function sanitizeRack(r) {
   r.parts = r.parts || [];
   r.locked = r.locked || [];
   colorCables(r);
+  ensureArr(r);
 }
 
 // ---------------------------------------------------------------------------
@@ -231,6 +234,7 @@ function engineSpec(r) {
     solo: r.solo,
     modules: r.modules.map((m) => ({ id: m.id, type: m.type, params: m.params, data: m.data || null })),
     cables: r.cables.map((c) => [c[0], c[1], c[2], c[3]]),
+    arr: arrSpec(r),
   };
 }
 
@@ -268,7 +272,7 @@ function post(msg) {
 }
 
 function syncEngineAll() {
-  post({ t: 'state', bpm: session.bpm, swing: session.swing, master: session.master, racks: session.racks.map(engineSpec) });
+  post({ t: 'state', bpm: session.bpm, swing: session.swing, master: session.master, song: session.song, racks: session.racks.map(engineSpec) });
 }
 
 function syncRack(r = rack()) {
@@ -319,7 +323,8 @@ function grabEls() {
     inspector: $('#inspector-text'), zoomReadout: $('#zoom-readout'), coords: $('#coords'), dock: $('#dock'), rackMixer: $('#rack-mixer'),
     cableList: $('#cable-list'), cablesCount: $('#cables-count'), browser: $('#browser'), browserList: $('#browser-list'), browserTitle: $('#browser-title'),
     toast: $('#toast'), toastText: $('#toast-text'), toastAct: $('#toast-act'), tip: $('#tip'), ctxMenu: $('#ctx-menu'), fileInput: $('#file-input'),
-    rating: $('#rating'), theme: $('#theme-btn'),
+    rating: $('#rating'), theme: $('#theme-btn'), arrange: $('#arrange'), songBtn: $('#song-btn'), songLabel: $('#song-label'),
+    midiLearn: $('#midi-learn'), sampleInput: $('#sample-input'),
   });
 }
 
@@ -546,6 +551,7 @@ function moduleBody(m) {
   if (ui5 === 'mixer') return mixerBody(m);
   if (ui5 === 'output') return outputBody(m);
   if (ui5 === 'clock') return clockBody(m);
+  if (ui5 === 'sampler') return `${genericBody(m)}<div class="smp-row"><button type="button" class="mbtn smp-load" data-smp-load="${m.id}">Charger</button><span class="smp-name" title="${esc(m.data && m.data.name ? m.data.name : 'son intégré')}">${esc(m.data && m.data.name ? m.data.name : 'son intégré')}</span></div>`;
   return genericBody(m);
 }
 
@@ -916,9 +922,11 @@ function doRandom() {
   pushUndo();
   const old = rack();
   const r = makeRack(ui.styleId, newSeed(), old);
+  r.name = old.name;
   session.racks[session.active] = r;
   session.bpm = r.bpm;
   session.swing = r.swing;
+  if (session.song.on) ensureClips(r);
   post({ t: 'bpm', v: session.bpm });
   post({ t: 'swing', v: session.swing });
   selCable = -1;
@@ -1101,18 +1109,9 @@ function download(blob, name) {
 
 async function exportWav() {
   setStatus('RENDU WAV…', 'busy');
-  toast(`Rendu de ${BARS} mesures…`, 2000);
+  toast(`Rendu de ${renderSeconds()[0]} mesures…`, 2000);
   try {
-    const sr = 48000;
-    const seconds = (BARS * 16 * 60) / session.bpm / 4 + 2.5;
-    const ctx = new OfflineAudioContext(2, Math.round(sr * seconds), sr);
-    await ctx.audioWorklet.addModule('engine/worklet.js');
-    const node = new AudioWorkletNode(ctx, 'mw-engine', {
-      numberOfInputs: 0, numberOfOutputs: 1, outputChannelCount: [2],
-      processorOptions: { offline: true, autoplay: true, state: { bpm: session.bpm, swing: session.swing, master: session.master, racks: session.racks.map(engineSpec) } },
-    });
-    node.connect(ctx.destination);
-    const buf = await ctx.startRendering();
+    const { buf } = await offlineRender(session.racks);
     const r = rack();
     download(encodeWav24(buf), `modulawrecked-${r.styleId}-${r.seed.toString(16).padStart(8, '0')}.wav`);
     toast('WAV 24 bits enregistré.');
@@ -1206,6 +1205,9 @@ function setDock(tab) {
   for (const b of $$('.dock-tab')) b.setAttribute('aria-selected', String(b.dataset.tab === tab));
   for (const p of $$('.pane')) p.classList.toggle('active', p.dataset.pane === tab);
   els.dock.classList.toggle('collapsed', !ui.dockOpen);
+  if (tab === 'arrange') renderArrange();
+  else if (tab === 'bank') renderBank();
+  else if (tab === 'midi') renderMidiPane();
   saveUi();
 }
 
@@ -1298,7 +1300,36 @@ function onPointerDown(e) {
   if (e.button === 2) return;
   hideCtx();
   const t = realTarget(e);
+  const cell = t.closest('[data-ar-cell]');
+  if (cell) {
+    e.preventDefault();
+    pushUndo();
+    const [ri, b] = cell.dataset.arCell.split('|').map(Number);
+    const r = session.racks[ri];
+    const sel = arrUi.sel[r.id] || (r.clips[0] && r.clips[0].id);
+    const mode = (arrUi.tool === 'clip' && r.tl[b] === sel) || (arrUi.tool === 'glide' && r.gl[b]) ? 'erase' : 'paint';
+    arrUi.paint = { ri, mode, done: new Set([b]) };
+    applyArrTool(ri, b);
+    renderArrange();
+    return;
+  }
+  const apt = t.closest('[data-ar-pt]');
+  if (apt) {
+    e.preventDefault();
+    pushUndo();
+    arrUi.autoDrag = true;
+    setAutoPoint(e, apt);
+    return;
+  }
   const kn = t.closest('[data-k]');
+  if (kn && midi.learn) {
+    const [id, key] = kn.dataset.k.split('|');
+    midi.armed = { rack: rack().id, mod: id, key };
+    for (const el of $$('.kn.armed')) el.classList.remove('armed');
+    kn.classList.add('armed');
+    setInspector(`MIDI learn : tournez un contrôleur pour ${kn.getAttribute('aria-label')}.`);
+    return;
+  }
   if (kn) {
     const [id, key] = kn.dataset.k.split('|');
     const m = modById(id);
@@ -1401,6 +1432,26 @@ function onPointerDown(e) {
 }
 
 function onPointerMove(e) {
+  if (pinch.active && e.pointerType === 'touch') return onPinchMove(e);
+  if (arrUi.paint) {
+    const el = document.elementFromPoint(e.clientX, e.clientY);
+    const cell = el && el.closest('[data-ar-cell]');
+    if (cell) {
+      const [ri, b] = cell.dataset.arCell.split('|').map(Number);
+      if (ri === arrUi.paint.ri && !arrUi.paint.done.has(b) && arrUi.tool !== 'fade') {
+        arrUi.paint.done.add(b);
+        applyArrTool(ri, b);
+        renderArrange();
+      }
+    }
+    return;
+  }
+  if (arrUi.autoDrag) {
+    const el = document.elementFromPoint(e.clientX, e.clientY);
+    const pt = el && el.closest('[data-ar-pt]');
+    if (pt) setAutoPoint(e, pt);
+    return;
+  }
   if (knobDrag) {
     const m = modById(knobDrag.id);
     const d = DEFS[m.type].params[knobDrag.key];
@@ -1458,6 +1509,15 @@ function onPointerMove(e) {
 }
 
 function onPointerUp(e) {
+  if (e.pointerType === 'touch') endPinch(e);
+  if (arrUi.paint || arrUi.autoDrag) {
+    arrUi.paint = null;
+    arrUi.autoDrag = null;
+    for (const r of session.racks) syncRack(r);
+    renderArrange();
+    persist();
+    return;
+  }
   if (knobDrag) {
     knobDrag.el.classList.remove('active');
     if (!knobDrag.moved) undoStack.pop();
@@ -1614,9 +1674,69 @@ function onClick(e) {
     els.rack.classList.toggle('tool-hand', ui.tool === 'hand');
     return;
   }
+  const ar = t.closest('[data-ar]');
+  if (ar) return setSong(!session.song.on);
+  const arb = t.closest('[data-ar-bars]');
+  if (arb) {
+    session.song.bars = Number(arb.dataset.arBars);
+    post({ t: 'song', on: session.song.on, bars: session.song.bars });
+    if (session.song.on) els.songLabel.textContent = `MORCEAU ${session.song.bars}`;
+    renderArrange();
+    persist();
+    return;
+  }
+  const art = t.closest('[data-ar-tool]');
+  if (art) {
+    arrUi.tool = art.dataset.arTool;
+    renderArrange();
+    return;
+  }
+  const arc = t.closest('[data-ar-clip]');
+  if (arc) {
+    const [ri, id] = arc.dataset.arClip.split('|');
+    arrUi.sel[session.racks[Number(ri)].id] = id;
+    arrUi.tool = 'clip';
+    renderArrange();
+    return;
+  }
+  const cap = t.closest('[data-ar-cap]');
+  if (cap) return captureClip(session.racks[Number(cap.dataset.arCap)]);
+  const arv = t.closest('[data-ar-var]');
+  if (arv) return variationClip(session.racks[Number(arv.dataset.arVar)]);
+  const una = t.closest('[data-ar-unauto]');
+  if (una) {
+    const [ri, li] = una.dataset.arUnauto.split('|').map(Number);
+    pushUndo();
+    session.racks[ri].auto.splice(li, 1);
+    syncRack(session.racks[ri]);
+    renderArrange();
+    persist();
+    return;
+  }
+  const bk = t.closest('[data-bank]');
+  if (bk) return loadBank(Number(bk.dataset.bank), false);
+  const bkn = t.closest('[data-bank-new]');
+  if (bkn) return loadBank(Number(bkn.dataset.bankNew), true);
+  const smp = t.closest('[data-smp-load]');
+  if (smp) {
+    sampleTarget = smp.dataset.smpLoad;
+    els.sampleInput.click();
+    return;
+  }
+  const unm = t.closest('[data-midi-unmap]');
+  if (unm) {
+    delete midi.map[unm.dataset.midiUnmap];
+    saveMidi();
+    renderMidiPane();
+    return;
+  }
   const act = t.closest('[data-act]');
   if (act) {
     const a = act.dataset.act;
+    if (a === 'export-stems') return exportStems();
+    if (a === 'export-midi') return exportMidi();
+    if (a === 'share') return shareRack();
+    if (a === 'midi-enable') return enableMidi();
     if (a === 'export-wav') exportWav();
     else if (a === 'save-project') saveProject();
     else if (a === 'open-project') els.fileInput.click();
@@ -1636,6 +1756,17 @@ function onClick(e) {
       rerenderModule(id);
       drawCables();
       persist();
+    } else if (action === 'auto') {
+      automate(id, ctx.dataset.ctx.split('|')[2]);
+    } else if (action === 'learn') {
+      enableMidi().then((ok) => {
+        if (!ok) return;
+        midi.learn = true;
+        els.midiLearn.setAttribute('aria-pressed', 'true');
+        document.body.classList.add('midi-learning');
+        midi.armed = { rack: rack().id, mod: id, key: ctx.dataset.ctx.split('|')[2] };
+        toast('Tournez maintenant un contrôleur MIDI.');
+      });
     } else if (action === 'reset') {
       pushUndo();
       const m = modById(id);
@@ -1650,6 +1781,19 @@ function onClick(e) {
 
 function onDblClick(e) {
   const tg = realTarget(e);
+  const arc = tg.closest('[data-ar-clip]');
+  if (arc) {
+    const [ri, id] = arc.dataset.arClip.split('|');
+    const r = session.racks[Number(ri)];
+    pushUndo();
+    r.clips = r.clips.filter((c) => c.id !== id);
+    r.tl = r.tl.map((x) => (x === id ? null : x));
+    syncRack(r);
+    renderArrange();
+    persist();
+    toast('Clip supprimé.');
+    return;
+  }
   const kn = tg.closest('[data-k]');
   if (kn) {
     const [id, key] = kn.dataset.k.split('|');
@@ -1695,7 +1839,32 @@ function onWheel(e) {
 }
 
 function onContextMenu(e) {
-  const mod = e.target.closest('.mod');
+  const tg = realTarget(e);
+  const apt = tg.closest('[data-ar-pt]');
+  if (apt) {
+    e.preventDefault();
+    const [ri, li, b] = apt.dataset.arPt.split('|').map(Number);
+    pushUndo();
+    session.racks[ri].auto[li].pts[b] = null;
+    syncRack(session.racks[ri]);
+    renderArrange();
+    persist();
+    return;
+  }
+  const kn = tg.closest('[data-k]');
+  if (kn && els.ctxMenu) {
+    e.preventDefault();
+    const [id, key] = kn.dataset.k.split('|');
+    const m = modById(id);
+    els.ctxMenu.innerHTML = `<div class="ctx-title">${esc(DEFS[m.type].title.toUpperCase())} · ${esc(DEFS[m.type].params[key].l)}</div>
+      <button type="button" data-ctx="auto|${id}|${key}">Automatiser dans l’arrangeur</button>
+      <button type="button" data-ctx="learn|${id}|${key}">MIDI learn sur ce bouton</button>`;
+    els.ctxMenu.style.left = `${Math.min(e.clientX, innerWidth - 220)}px`;
+    els.ctxMenu.style.top = `${Math.min(e.clientY, innerHeight - 120)}px`;
+    els.ctxMenu.hidden = false;
+    return;
+  }
+  const mod = tg.closest('.mod');
   if (!mod || !els.ctxMenu) return;
   e.preventDefault();
   const id = mod.dataset.mod;
@@ -1765,9 +1934,14 @@ function onOver(e) {
 // ---------------------------------------------------------------------------
 
 let lastSeqPos = {};
+let lastArrBar = -1;
 function frame() {
   const t = audio.tick;
   const r = rack();
+  if (t && t.midi) {
+    sendMidiOut(t.midi);
+    t.midi = null;
+  }
   if (t) {
     const pos = Math.max(0, t.pos);
     const step = Math.floor(pos);
@@ -1775,6 +1949,24 @@ function frame() {
     els.pos.textContent = `${bar % BARS + 1}.${Math.floor((step % 16) / 4) + 1}.${(step % 4) + 1}`;
     $$('i', els.posBars).forEach((el, i) => el.classList.toggle('on', i === bar % BARS));
     const rr = t.racks[r.id];
+    if (session.song.on && els.arrange && ui.dock === 'arrange') {
+      const b = Math.floor(pos / 16);
+      if (b !== lastArrBar) {
+        lastArrBar = b;
+        for (const el of $$('.ar-cell.cur, .ar-num.cur', els.arrange)) el.classList.remove('cur');
+        for (const el of $$(`[data-ar-cell$="|${b}"]`, els.arrange)) el.classList.add('cur');
+        const num = $$('.ar-num', els.arrange)[b];
+        if (num) num.classList.add('cur');
+      }
+    }
+    if (rr && session.song.on && rr.auto) {
+      for (const [k, v] of Object.entries(rr.auto)) {
+        const el = els.modules.querySelector(`[data-k="${CSS.escape(k)}"]`);
+        const [mid, key] = k.split('|');
+        const m = modById(mid);
+        if (el && m) paintKnob(el, DEFS[m.type].params[key], v);
+      }
+    }
     if (rr) {
       for (const [id, s] of Object.entries(rr.seq)) {
         if (lastSeqPos[id] === s) continue;
@@ -1832,6 +2024,785 @@ function frame() {
 }
 
 // ---------------------------------------------------------------------------
+// Arrangeur : clips, ligne du temps, glissés, fondus, automation
+// ---------------------------------------------------------------------------
+
+const SONG_LENGTHS = [8, 16, 32, 64];
+const CLIP_COLORS = ['#e5372a', '#d8c24a', '#58b7c9', '#7cc576', '#c55a9a', '#e0703a', '#9b8bd6', '#8a8f99'];
+const arrUi = { tool: 'clip', sel: {}, paint: null, autoDrag: null };
+
+function ensureArr(r) {
+  r.clips = Array.isArray(r.clips) ? r.clips : [];
+  for (const k of ['tl', 'gl', 'fd']) {
+    const a = Array.isArray(r[k]) ? r[k] : [];
+    r[k] = Array.from({ length: 64 }, (_, i) => (a[i] === undefined ? (k === 'tl' ? null : 0) : a[i]));
+  }
+  r.auto = Array.isArray(r.auto) ? r.auto.filter((l) => l && l.mod && l.key) : [];
+  for (const l of r.auto) l.pts = Array.from({ length: 64 }, (_, i) => (l.pts && l.pts[i] !== undefined ? l.pts[i] : null));
+}
+
+function arrSpec(r) {
+  const clips = {};
+  for (const c of r.clips || []) clips[c.id] = { p: c.p, d: c.d };
+  return { clips, tl: r.tl, gl: r.gl, fd: r.fd, auto: r.auto };
+}
+
+function snapshot(r) {
+  const p = {};
+  const d = {};
+  for (const m of r.modules) {
+    p[m.id] = { ...m.params };
+    if (m.data && m.type !== 'sampler') d[m.id] = clone(m.data);
+  }
+  return { p, d };
+}
+
+function addClip(r, snap, name) {
+  let n = 1;
+  while (r.clips.some((c) => c.id === `c${n}`)) n++;
+  const clip = { id: `c${n}`, name: name || `Var ${r.clips.length + 1}`, color: (n - 1) % CLIP_COLORS.length, ...snap };
+  r.clips.push(clip);
+  arrUi.sel[r.id] = clip.id;
+  return clip;
+}
+
+function captureClip(r = rack()) {
+  pushUndo();
+  const c = addClip(r, snapshot(r), `Var ${r.clips.length + 1}`);
+  syncRack(r);
+  renderArrange();
+  persist();
+  toast(`${c.name} capturé : peignez-le sur la ligne du temps.`);
+}
+
+function variationClip(r = rack()) {
+  pushUndo();
+  const copy = clone(r);
+  variation(copy, ui.amount, newSeed(), r.locked);
+  const c = addClip(r, snapshot(copy), `Var ${r.clips.length + 1}`);
+  syncRack(r);
+  renderArrange();
+  persist();
+  toast(`${c.name} : variation ${ui.amount < 0.2 ? 'subtile' : ui.amount < 0.5 ? 'moyenne' : 'sauvage'} du rack.`);
+}
+
+// En mode morceau, un rack sans clip reste muet : on lui en donne un sur toute la longueur.
+function ensureClips(r) {
+  if (r.clips.length && r.tl.some((x) => x)) return;
+  const c = r.clips[0] || addClip(r, snapshot(r), 'Var 1');
+  for (let i = 0; i < 64; i++) r.tl[i] = c.id;
+}
+
+function setSong(on) {
+  session.song.on = on;
+  if (on) for (const r of session.racks) ensureClips(r);
+  syncEngineAll();
+  post({ t: 'song', on, bars: session.song.bars });
+  els.songBtn.setAttribute('aria-pressed', String(on));
+  els.songLabel.textContent = on ? `MORCEAU ${session.song.bars}` : 'BOUCLE';
+  renderArrange();
+  persist();
+}
+
+function renderArrange() {
+  if (!els.arrange) return;
+  const bars = session.song.bars;
+  const head = `<div class="ar-top">
+      <button type="button" class="ar-song${session.song.on ? ' on' : ''}" data-ar="song">${session.song.on ? '■ Mode morceau' : '▶ Mode morceau'}</button>
+      <span class="ar-label">Longueur</span><span class="seg-mini">${SONG_LENGTHS.map((b) => `<button type="button" class="mbtn${b === bars ? ' on' : ''}" data-ar-bars="${b}">${b}</button>`).join('')}</span>
+      <span class="ar-label">Outil</span><span class="seg-mini">${[['clip', 'Clip'], ['glide', 'Glissé'], ['fade', 'Fondu'], ['clear', 'Vider']].map(([k, l]) => `<button type="button" class="mbtn${arrUi.tool === k ? ' on' : ''}" data-ar-tool="${k}">${l}</button>`).join('')}</span>
+      <span class="ar-hint">Peignez les mesures avec le clip choisi · clic droit sur un bouton du rack : Automatiser</span>
+    </div>`;
+  let ruler = '<div class="ar-row ar-ruler"><span class="ar-lab"></span><div class="ar-cells">';
+  for (let b = 0; b < bars; b++) ruler += `<span class="ar-num${b % 4 === 0 ? ' major' : ''}">${b + 1}</span>`;
+  ruler += '</div></div>';
+  let rows = '';
+  session.racks.forEach((r, ri) => {
+    ensureArr(r);
+    const sel = arrUi.sel[r.id] || (r.clips[0] && r.clips[0].id);
+    const chips = r.clips.map((c) => `<button type="button" class="ar-clip${c.id === sel ? ' on' : ''}" style="--c:${CLIP_COLORS[c.color % CLIP_COLORS.length]}" data-ar-clip="${ri}|${c.id}" title="Choisir ${esc(c.name)} · double-clic : supprimer">${esc(c.name)}</button>`).join('');
+    let cells = '';
+    for (let b = 0; b < bars; b++) {
+      const id = r.tl[b];
+      const c = id && r.clips.find((x) => x.id === id);
+      const col = c ? CLIP_COLORS[c.color % CLIP_COLORS.length] : '';
+      cells += `<span class="ar-cell${c ? ' full' : ''}${r.gl[b] ? ' glide' : ''}${r.fd[b] === 1 ? ' fin' : r.fd[b] === 2 ? ' fout' : ''}" data-ar-cell="${ri}|${b}"${c ? ` style="--c:${col}" title="${esc(c.name)}"` : ''}>${c ? esc(c.name.replace('Var ', 'V')) : ''}</span>`;
+    }
+    rows += `<div class="ar-row${ri === session.active ? ' active' : ''}"><div class="ar-lab"><b>${esc(rackLabel(r, ri))}</b><div class="ar-clips">${chips}<button type="button" class="ar-add" data-ar-cap="${ri}" title="Figer l’état actuel du rack dans un clip">Capturer</button><button type="button" class="ar-add" data-ar-var="${ri}" title="Créer un clip de variation (force S/M/W de la barre d’outils)">+ Var</button></div></div><div class="ar-cells">${cells}</div></div>`;
+    r.auto.forEach((lane, li) => {
+      const m = r.modules.find((x) => x.id === lane.mod);
+      if (!m) return;
+      const d = DEFS[m.type].params[lane.key];
+      let cols = '';
+      for (let b = 0; b < bars; b++) {
+        const v = lane.pts[b];
+        cols += `<span class="ar-pt" data-ar-pt="${ri}|${li}|${b}">${v === null ? '' : `<i style="height:${(toNorm(d, v) * 100).toFixed(0)}%"></i>`}</span>`;
+      }
+      rows += `<div class="ar-row ar-lane"><div class="ar-lab"><span>${esc(DEFS[m.type].title.toUpperCase())} · ${esc(d.l)}</span><button type="button" class="ar-x" data-ar-unauto="${ri}|${li}" aria-label="Retirer l’automation">✕</button></div><div class="ar-cells">${cols}</div></div>`;
+    });
+  });
+  els.arrange.innerHTML = head + `<div class="ar-grid" style="--bars:${bars}">${ruler}${rows}</div>`;
+}
+
+function applyArrTool(ri, b) {
+  const r = session.racks[ri];
+  if (!r) return;
+  const t = arrUi.tool;
+  if (t === 'clip') {
+    const sel = arrUi.sel[r.id] || (r.clips[0] && r.clips[0].id);
+    if (!sel) {
+      toast('Créez d’abord un clip : Capturer ou + Var.');
+      return;
+    }
+    if (arrUi.paint && arrUi.paint.mode === 'erase') r.tl[b] = null;
+    else r.tl[b] = sel;
+  } else if (t === 'glide') r.gl[b] = arrUi.paint && arrUi.paint.mode === 'erase' ? 0 : 1;
+  else if (t === 'fade') r.fd[b] = (r.fd[b] + 1) % 3;
+  else r.tl[b] = null;
+}
+
+function automate(modId, key) {
+  const r = rack();
+  ensureArr(r);
+  if (r.auto.some((l) => l.mod === modId && l.key === key)) {
+    toast('Ce bouton est déjà automatisé.');
+  } else {
+    pushUndo();
+    const m = modById(modId);
+    const lane = { mod: modId, key, pts: Array(64).fill(null) };
+    for (let b = 0; b < session.song.bars; b++) lane.pts[b] = m.params[key];
+    r.auto.push(lane);
+    syncRack(r);
+    persist();
+    toast(`Automation ajoutée : ${DEFS[m.type].title.toUpperCase()} · ${DEFS[m.type].params[key].l}. Dessinez-la dans l’Arrangeur.`);
+  }
+  ui.dockOpen = true;
+  setDock('arrange');
+}
+
+function setAutoPoint(e, el) {
+  const [ri, li, b] = el.dataset.arPt.split('|').map(Number);
+  const r = session.racks[ri];
+  const lane = r && r.auto[li];
+  if (!lane) return;
+  const m = r.modules.find((x) => x.id === lane.mod);
+  const d = DEFS[m.type].params[lane.key];
+  const box = el.getBoundingClientRect();
+  const n = clamp(1 - (e.clientY - box.top) / box.height, 0, 1);
+  lane.pts[b] = fromNorm(d, n);
+  el.innerHTML = `<i style="height:${(n * 100).toFixed(0)}%"></i>`;
+  setInspector(`${DEFS[m.type].title.toUpperCase()} · ${d.l} · mesure ${b + 1} : ${fmtVal(d, lane.pts[b])}`);
+}
+
+// ---------------------------------------------------------------------------
+// Rendu hors ligne : WAV, stems (ZIP), MIDI
+// ---------------------------------------------------------------------------
+
+function renderSeconds() {
+  const bars = session.song.on ? session.song.bars : BARS;
+  return [bars, (bars * 16 * 60) / session.bpm / 4];
+}
+
+async function offlineRender(racks, opts = {}) {
+  const sr = 48000;
+  const [, secs] = renderSeconds();
+  const ctx = new OfflineAudioContext(2, Math.round(sr * (secs + (opts.tail ?? 2.5))), sr);
+  await ctx.audioWorklet.addModule('engine/worklet.js');
+  const samples = await collectSamples(racks);
+  const node = new AudioWorkletNode(ctx, 'mw-engine', {
+    numberOfInputs: 0, numberOfOutputs: 1, outputChannelCount: [2],
+    processorOptions: { offline: true, autoplay: true, capture: opts.capture || null, samples, state: { bpm: session.bpm, swing: session.swing, master: session.master, song: session.song, racks: racks.map(engineSpec) } },
+  });
+  const events = [];
+  node.port.onmessage = (e) => {
+    if (e.data.t === 'cap') events.push(...e.data.ev);
+  };
+  node.connect(ctx.destination);
+  const buf = await ctx.startRendering();
+  await new Promise((res) => setTimeout(res, 250));
+  return { buf, events, sr };
+}
+
+function safeName(t) {
+  return String(t).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'piste';
+}
+
+const CRC_TABLE = (() => {
+  const t = new Uint32Array(256);
+  for (let i = 0; i < 256; i++) {
+    let c = i;
+    for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+    t[i] = c >>> 0;
+  }
+  return t;
+})();
+
+function crc32(u8) {
+  let c = 0xffffffff;
+  for (let i = 0; i < u8.length; i++) c = CRC_TABLE[(c ^ u8[i]) & 255] ^ (c >>> 8);
+  return (c ^ 0xffffffff) >>> 0;
+}
+
+// Archive ZIP sans compression (les WAV se compressent mal de toute façon).
+function zipStore(files) {
+  const enc = new TextEncoder();
+  const parts = [];
+  const central = [];
+  let off = 0;
+  for (const f of files) {
+    const name = enc.encode(f.name);
+    const crc = crc32(f.data);
+    const h = new DataView(new ArrayBuffer(30));
+    h.setUint32(0, 0x04034b50, true);
+    h.setUint16(4, 20, true);
+    h.setUint32(14, crc, true);
+    h.setUint32(18, f.data.length, true);
+    h.setUint32(22, f.data.length, true);
+    h.setUint16(26, name.length, true);
+    parts.push(new Uint8Array(h.buffer), name, f.data);
+    const c = new DataView(new ArrayBuffer(46));
+    c.setUint32(0, 0x02014b50, true);
+    c.setUint16(4, 20, true);
+    c.setUint16(6, 20, true);
+    c.setUint32(16, crc, true);
+    c.setUint32(20, f.data.length, true);
+    c.setUint32(24, f.data.length, true);
+    c.setUint16(28, name.length, true);
+    c.setUint32(42, off, true);
+    central.push(new Uint8Array(c.buffer), name);
+    off += 30 + name.length + f.data.length;
+  }
+  const csize = central.reduce((s, x) => s + x.length, 0);
+  const end = new DataView(new ArrayBuffer(22));
+  end.setUint32(0, 0x06054b50, true);
+  end.setUint16(8, files.length, true);
+  end.setUint16(10, files.length, true);
+  end.setUint32(12, csize, true);
+  end.setUint32(16, off, true);
+  return new Blob([...parts, ...central, new Uint8Array(end.buffer)], { type: 'application/zip' });
+}
+
+async function exportStems() {
+  setStatus('STEMS…', 'busy');
+  try {
+    const files = [];
+    const jobs = [];
+    session.racks.forEach((r, ri) => {
+      if (!r.on) return;
+      const mixer = r.modules.find((m) => m.type === 'mixer' && !m.part);
+      if (!mixer) return;
+      for (let c = 1; c <= 8; c++) {
+        const src = r.cables.find((x) => x[2] === mixer.id && x[3] === `in${c}`);
+        if (!src || mixer.params[`mu${c}`] >= 0.5) continue;
+        const sm = r.modules.find((m) => m.id === src[0]);
+        const label = sm && sm.part ? PART_LABEL[sm.part] : sm ? DEFS[sm.type].title : `voie ${c}`;
+        jobs.push({ ri, c, label, mixerId: mixer.id });
+      }
+    });
+    let k = 0;
+    for (const job of jobs) {
+      k++;
+      toast(`Stem ${k}/${jobs.length} : ${job.label}…`, 4000);
+      const racks = session.racks.map((r, i) => {
+        const copy = clone(r);
+        if (i !== job.ri) copy.on = false;
+        else {
+          copy.solo = false;
+          const mx = copy.modules.find((m) => m.id === job.mixerId);
+          for (let c = 1; c <= 8; c++) mx.params[`so${c}`] = c === job.c ? 1 : 0;
+        }
+        return copy;
+      });
+      const { buf } = await offlineRender(racks);
+      const blob = encodeWav24(buf);
+      files.push({ name: `${pad2(k)}-${safeName(rackLabel(session.racks[job.ri], job.ri))}-${safeName(job.label)}.wav`, data: new Uint8Array(await blob.arrayBuffer()) });
+    }
+    toast('Mix complet…', 3000);
+    const { buf } = await offlineRender(session.racks);
+    files.push({ name: '00-mix.wav', data: new Uint8Array(await encodeWav24(buf).arrayBuffer()) });
+    download(zipStore(files), `modulawrecked-stems-${new Date().toISOString().slice(0, 10)}.zip`);
+    toast(`${files.length} pistes WAV 24 bits dans le ZIP.`);
+  } catch (err) {
+    console.error(err);
+    toast('Export des stems impossible : ' + err.message, 5000);
+  }
+  setStatus(audio.playing ? 'LECTURE' : 'PRÊT', audio.playing ? 'play' : '');
+}
+
+const GM_DRUM = { kick: 36, snare: 38, clap: 39, hat: 42, cymbal: 51, perc: 45 };
+
+// Repère les sorties de gate à capturer pour l'export MIDI, avec leur partie.
+function captureSpecs() {
+  const specs = [];
+  const tracks = new Map();
+  session.racks.forEach((r, ri) => {
+    if (!r.on) return;
+    const dest = (modId, out) => {
+      const c = r.cables.find((x) => x[0] === modId && x[1] === out);
+      return c ? r.modules.find((m) => m.id === c[2]) : null;
+    };
+    for (const m of r.modules) {
+      let outs = [];
+      if (m.type === 'drumseq') outs = 'abcdef'.split('').map((k) => ({ gate: k }));
+      else if (m.type === 'stepseq') outs = [{ gate: 'gate', cv: 'cv', vel: 'vel' }];
+      else if (m.type === 'acidseq' || m.type === 'chance') outs = [{ gate: 'gate', cv: 'cv' }];
+      else if (m.type === 'euclid') outs = [{ gate: 'trig' }];
+      else if (m.type === 'midiin') outs = [{ gate: 'gate', cv: 'pitch', vel: 'vel' }];
+      for (const o of outs) {
+        const d = dest(m.id, o.gate);
+        if (!d && m.type !== 'midiin') continue;
+        const part = m.part || (d && d.part) || (d ? DEFS[d.type].title : 'seq');
+        const drum = !o.cv;
+        const key = `${ri}|${part}`;
+        if (!tracks.has(key)) tracks.set(key, { name: `${rackLabel(r, ri)} ${PART_LABEL[part] || part}`, drum, events: [] });
+        const id = specs.length;
+        specs.push({ id, rack: r.id, mod: m.id, gate: o.gate, cv: o.cv || null, vel: o.vel || null, note: GM_DRUM[part] || 37, track: key });
+      }
+    }
+  });
+  return { specs, tracks };
+}
+
+function vlq(n) {
+  const bytes = [n & 0x7f];
+  while ((n >>= 7)) bytes.unshift((n & 0x7f) | 0x80);
+  return bytes;
+}
+
+function buildMidi(tracks, bpm, sr) {
+  const ppq = 480;
+  const toTick = (f) => Math.round((f / sr) * (bpm / 60) * ppq);
+  const chunk = (id, data) => {
+    const h = [...id].map((c) => c.charCodeAt(0));
+    const l = data.length;
+    return [...h, (l >>> 24) & 255, (l >>> 16) & 255, (l >>> 8) & 255, l & 255, ...data];
+  };
+  const tempo = Math.round(60000000 / bpm);
+  const out = [];
+  const t0 = [0, 0xff, 0x51, 3, (tempo >> 16) & 255, (tempo >> 8) & 255, tempo & 255, 0, 0xff, 0x2f, 0];
+  out.push(...chunk('MThd', [0, 1, 0, tracks.length + 1, ppq >> 8, ppq & 255]));
+  out.push(...chunk('MTrk', t0));
+  let ch = 0;
+  for (const tr of tracks) {
+    const channel = tr.drum ? 9 : ch++ % 9;
+    const evs = [];
+    const name = [...new TextEncoder().encode(tr.name.slice(0, 40))];
+    for (const n of tr.notes) {
+      const on = toTick(n.on);
+      const off = Math.max(on + (tr.drum ? 60 : 30), toTick(n.off));
+      evs.push([on, 1, 0x90 | channel, n.note, n.vel], [off, 0, 0x80 | channel, n.note, 0]);
+    }
+    evs.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+    const data = [0, 0xff, 0x03, ...vlq(name.length), ...name];
+    let last = 0;
+    for (const e of evs) {
+      data.push(...vlq(e[0] - last), e[2], e[3], e[4]);
+      last = e[0];
+    }
+    data.push(0, 0xff, 0x2f, 0);
+    out.push(...chunk('MTrk', data));
+  }
+  return new Blob([new Uint8Array(out)], { type: 'audio/midi' });
+}
+
+async function exportMidi() {
+  setStatus('MIDI…', 'busy');
+  try {
+    const { specs, tracks } = captureSpecs();
+    if (!specs.length) {
+      toast('Aucun séquenceur branché à exporter.');
+      setStatus('PRÊT');
+      return;
+    }
+    const { events, sr } = await offlineRender(session.racks, { capture: specs, tail: 0.2 });
+    const open = new Map();
+    const [, secs] = renderSeconds();
+    const endFrame = Math.round(secs * sr);
+    for (const tr of tracks.values()) tr.notes = [];
+    for (const ev of events) {
+      const spec = specs[ev[0]];
+      if (!spec) continue;
+      const tr = tracks.get(spec.track);
+      const k = `${ev[0]}`;
+      if (ev[2] === 1) {
+        if (ev[1] >= endFrame) continue;
+        if (open.has(k)) {
+          const o = open.get(k);
+          o.off = ev[1];
+          tr.notes.push(o);
+        }
+        open.set(k, { on: ev[1], off: ev[1], note: ev[3], vel: ev[4] });
+      } else if (open.has(k)) {
+        const o = open.get(k);
+        o.off = ev[1];
+        tr.notes.push(o);
+        open.delete(k);
+      }
+    }
+    for (const [k, o] of open) {
+      o.off = endFrame;
+      tracks.get(specs[Number(k)].track).notes.push(o);
+    }
+    const list = [...tracks.values()].filter((t) => t.notes.length);
+    download(buildMidi(list, session.bpm, sr), `modulawrecked-${safeName(styleLabel(rack().styleId))}.mid`);
+    toast(`MIDI : ${list.length} pistes, ${list.reduce((s, t) => s + t.notes.length, 0)} notes.`);
+  } catch (err) {
+    console.error(err);
+    toast('Export MIDI impossible : ' + err.message, 5000);
+  }
+  setStatus(audio.playing ? 'LECTURE' : 'PRÊT', audio.playing ? 'play' : '');
+}
+
+// ---------------------------------------------------------------------------
+// Échantillons du sampler (gardés dans IndexedDB)
+// ---------------------------------------------------------------------------
+
+function idb() {
+  return new Promise((res, rej) => {
+    const rq = indexedDB.open('modulawrecked', 1);
+    rq.onupgradeneeded = () => rq.result.createObjectStore('samples');
+    rq.onsuccess = () => res(rq.result);
+    rq.onerror = () => rej(rq.error);
+  });
+}
+
+async function idbPut(key, val) {
+  const db = await idb();
+  return new Promise((res, rej) => {
+    const tx = db.transaction('samples', 'readwrite');
+    tx.objectStore('samples').put(val, key);
+    tx.oncomplete = () => res();
+    tx.onerror = () => rej(tx.error);
+  });
+}
+
+async function idbGet(key) {
+  const db = await idb();
+  return new Promise((res) => {
+    const rq = db.transaction('samples').objectStore('samples').get(key);
+    rq.onsuccess = () => res(rq.result || null);
+    rq.onerror = () => res(null);
+  });
+}
+
+const sampleCache = new Map();
+
+async function getSample(id) {
+  if (sampleCache.has(id)) return sampleCache.get(id);
+  const s = await idbGet(id).catch(() => null);
+  if (s) sampleCache.set(id, s);
+  return s;
+}
+
+async function collectSamples(racks) {
+  const list = [];
+  for (const r of racks) {
+    for (const m of r.modules) {
+      if (m.type !== 'sampler' || !m.data || !m.data.sample) continue;
+      const s = await getSample(m.data.sample);
+      if (s) list.push({ rack: r.id, mod: m.id, buf: s.buf, sr: s.sr });
+    }
+  }
+  return list;
+}
+
+async function pushSamples() {
+  for (const s of await collectSamples(session.racks)) post({ t: 'sample', ...s });
+}
+
+let sampleTarget = null;
+async function loadSampleFile(file) {
+  const m = sampleTarget && modById(sampleTarget);
+  if (!m) return;
+  try {
+    const raw = await file.arrayBuffer();
+    const ac = audio.ctx || new OfflineAudioContext(1, 1, 48000);
+    const decoded = await ac.decodeAudioData(raw);
+    const len = Math.min(decoded.length, Math.round(decoded.sampleRate * 20));
+    const buf = new Float32Array(len);
+    for (let c = 0; c < decoded.numberOfChannels; c++) {
+      const d = decoded.getChannelData(c);
+      for (let i = 0; i < len; i++) buf[i] += d[i] / decoded.numberOfChannels;
+    }
+    const id = `s${Date.now().toString(36)}${Math.floor(Math.random() * 1e6).toString(36)}`;
+    const rec = { buf, sr: decoded.sampleRate, name: file.name };
+    sampleCache.set(id, rec);
+    await idbPut(id, rec).catch(() => toast('Échantillon chargé, mais pas gardé après rechargement (stockage refusé).', 4000));
+    pushUndo();
+    m.data = { sample: id, name: file.name };
+    post({ t: 'sample', rack: rack().id, mod: m.id, buf, sr: decoded.sampleRate });
+    rerenderModule(m.id);
+    drawCables();
+    persist();
+    toast(`${file.name} chargé (${(len / decoded.sampleRate).toFixed(1)} s).`);
+  } catch (err) {
+    toast('Fichier audio illisible : ' + err.message, 4000);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// MIDI : learn, clavier (MIDI IN), sortie (MIDI OUT)
+// ---------------------------------------------------------------------------
+
+const midi = { access: null, learn: false, armed: null, map: {}, outId: '' };
+try {
+  const saved = JSON.parse(localStorage.getItem('modulawrecked-midi5') || '{}');
+  midi.map = saved.map || {};
+  midi.outId = saved.outId || '';
+} catch (e) {
+  /* rien */
+}
+
+function saveMidi() {
+  try {
+    localStorage.setItem('modulawrecked-midi5', JSON.stringify({ map: midi.map, outId: midi.outId }));
+  } catch (e) {
+    /* rien */
+  }
+}
+
+async function enableMidi() {
+  if (midi.access) return true;
+  if (!navigator.requestMIDIAccess) {
+    toast('Le MIDI n’est pas disponible dans ce navigateur (essayez Chrome ou Edge).', 5000);
+    return false;
+  }
+  try {
+    midi.access = await navigator.requestMIDIAccess();
+  } catch (err) {
+    toast('Accès MIDI refusé.', 4000);
+    return false;
+  }
+  const attach = () => {
+    for (const input of midi.access.inputs.values()) input.onmidimessage = (e) => onMidiMessage(e.data);
+    renderMidiPane();
+  };
+  midi.access.onstatechange = attach;
+  attach();
+  return true;
+}
+
+function onMidiMessage(data) {
+  const [st, d1, d2] = data;
+  const type = st & 0xf0;
+  if (type === 0xb0) {
+    const key = `${(st & 15) + 1}:${d1}`;
+    if (midi.learn && midi.armed) {
+      midi.map[key] = midi.armed;
+      saveMidi();
+      const m = findMod(midi.armed.rack, midi.armed.mod);
+      toast(`CC ${d1} (canal ${(st & 15) + 1}) → ${m ? DEFS[m.type].title.toUpperCase() : ''} ${midi.armed.key}.`);
+      midi.armed = null;
+      for (const el of $$('.kn.armed')) el.classList.remove('armed');
+      renderMidiPane();
+      return;
+    }
+    const target = midi.map[key];
+    if (target) {
+      const m = findMod(target.rack, target.mod);
+      if (m) {
+        const d = DEFS[m.type].params[target.key];
+        const v = fromNorm(d, d2 / 127);
+        m.params[target.key] = v;
+        post({ t: 'param', rack: target.rack, mod: target.mod, key: target.key, value: v });
+        if (target.rack === rack().id) {
+          const el = els.modules.querySelector(`[data-k="${CSS.escape(`${target.mod}|${target.key}`)}"]`);
+          if (el) paintKnob(el, d, v);
+        }
+        persist();
+      }
+    }
+  }
+  if (type === 0x90 || type === 0x80 || type === 0xb0) post({ t: 'midi', data: [st, d1, d2] });
+}
+
+function findMod(rackId, modId) {
+  const r = session.racks.find((x) => x.id === rackId);
+  return r ? r.modules.find((m) => m.id === modId) : null;
+}
+
+async function toggleMidiLearn() {
+  if (!midi.learn && !(await enableMidi())) return;
+  midi.learn = !midi.learn;
+  midi.armed = null;
+  els.midiLearn.setAttribute('aria-pressed', String(midi.learn));
+  document.body.classList.toggle('midi-learning', midi.learn);
+  for (const el of $$('.kn.armed')) el.classList.remove('armed');
+  setStatus(midi.learn ? 'MIDI LEARN' : audio.playing ? 'LECTURE' : 'PRÊT', midi.learn ? 'busy' : audio.playing ? 'play' : '');
+  toast(midi.learn ? 'MIDI learn : cliquez un bouton du rack, puis tournez un contrôleur.' : 'MIDI learn terminé.');
+}
+
+function sendMidiOut(list) {
+  if (!midi.access || !list || !list.length) return;
+  const outs = [...midi.access.outputs.values()];
+  const out = outs.find((o) => o.id === midi.outId) || outs[0];
+  if (!out) return;
+  for (const msg of list) out.send(msg);
+}
+
+function renderMidiPane() {
+  const el = $('#midi-pane');
+  if (!el) return;
+  if (!midi.access) {
+    el.innerHTML = `<div class="card"><p>Branchez un clavier ou un contrôleur MIDI, puis activez le MIDI. Le module <b>MIDI IN</b> (bibliothèque SEQ) joue le rack au clavier ; <b>MIDI OUT</b> envoie des notes vers un DAW ou une machine.</p><button type="button" class="act" data-act="midi-enable">Activer le MIDI</button></div>`;
+    return;
+  }
+  const ins = [...midi.access.inputs.values()].map((i) => `<li>${esc(i.name)}</li>`).join('') || '<li>aucune entrée</li>';
+  const outs = [...midi.access.outputs.values()];
+  const sel = `<select data-midi-out><option value="">— première sortie —</option>${outs.map((o) => `<option value="${esc(o.id)}"${o.id === midi.outId ? ' selected' : ''}>${esc(o.name)}</option>`).join('')}</select>`;
+  const maps = Object.entries(midi.map).map(([k, t]) => {
+    const m = findMod(t.rack, t.mod);
+    return `<li>CC ${esc(k.split(':')[1])} · canal ${esc(k.split(':')[0])} → ${m ? esc(DEFS[m.type].title.toUpperCase()) : '<i>module absent</i>'} ${esc(t.key)} <button type="button" class="cl-del" data-midi-unmap="${esc(k)}">✕</button></li>`;
+  }).join('') || '<li>aucune affectation (bouton MIDI learn en haut)</li>';
+  el.innerHTML = `<div class="midi-cols"><div class="card"><h3 class="pane-title">Entrées</h3><ul>${ins}</ul></div><div class="card"><h3 class="pane-title">Sortie (MIDI OUT)</h3>${sel}</div><div class="card"><h3 class="pane-title">Affectations</h3><ul>${maps}</ul></div></div>`;
+}
+
+// ---------------------------------------------------------------------------
+// Banque et partage
+// ---------------------------------------------------------------------------
+
+const BANK = [
+  ['Hangar 03', 'techno', 0x5eed0003, 'Techno de hangar, kick rumble et nappe drone.'],
+  ['Silicone acide', 'acid', 0xac1d0101, 'Basse acide qui glisse, accents et résonance.'],
+  ['Station Berlin', 'berlin', 0xbe41a007, 'Hypnotique, peu de notes, beaucoup d’espace.'],
+  ['Rouille', 'industrial', 0x0ad5ca1e, 'Métal froissé, saturation et bitcrush.'],
+  ['Écho de cave', 'dub', 0xd0b5110f, 'Dub techno : delays, nappe et basse ronde.'],
+  ['Cathédrale', 'ambient', 0xa3b1e7e5, 'Cloches de verre, grains et réverbération.'],
+  ['Machine brisée', 'idm', 0x1d3e0042, 'Rythmes cassés, FM et découpes du sampler.'],
+  ['Blocs 172', 'dnb', 0xd2b17200, 'Drum & bass, basse reese et wavetable.'],
+  ['Club 1988', 'chicago', 0xc41c0888, 'House de Chicago, orgue et pluck.'],
+  ['Néon', 'synthwave', 0x5a7e3a5e, 'Supersaw, nappe vox, basse en croches.'],
+  ['Martèlement', 'hardtechno', 0x4a2d7ec0, 'Hard techno, kick écrasé et compresseur.'],
+  ['Anarchie', 'norules', 0x0000c405, 'Sans règles : modules et câbles au hasard.'],
+];
+
+function renderBank() {
+  const el = $('#bank');
+  if (!el) return;
+  el.innerHTML = BANK.map(([name, style, , desc], i) => `<div class="bank-card"><button type="button" class="bank-main" data-bank="${i}"><b>${esc(name)}</b><small>${esc(styleLabel(style))}</small><span>${esc(desc)}</span></button><button type="button" class="bank-new" data-bank-new="${i}" title="Ouvrir dans un nouveau rack" ${session.racks.length >= MAX_RACKS ? 'disabled' : ''}>+</button></div>`).join('');
+}
+
+function loadBank(i, asNew) {
+  const [name, style, seed] = BANK[i];
+  pushUndo();
+  if (asNew && session.racks.length < MAX_RACKS) {
+    const r = makeRack(style, seed);
+    r.name = name;
+    session.racks.push(r);
+    session.active = session.racks.length - 1;
+  } else {
+    const old = rack();
+    const r = makeRack(style, seed, { ...old, locked: [] });
+    r.name = name;
+    session.racks[session.active] = r;
+  }
+  const r = rack();
+  ensureArr(r);
+  session.bpm = r.bpm;
+  session.swing = r.swing;
+  if (session.song.on) ensureClips(r);
+  syncEngineAll();
+  renderAll();
+  fitView();
+  persist();
+  toast(`${name} chargé.`);
+}
+
+function b64url(u8) {
+  let s = '';
+  for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode(...u8.subarray(i, i + 0x8000));
+  return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+function unb64url(t) {
+  const s = atob(t.replace(/-/g, '+').replace(/_/g, '/'));
+  const u8 = new Uint8Array(s.length);
+  for (let i = 0; i < s.length; i++) u8[i] = s.charCodeAt(i);
+  return u8;
+}
+
+async function streamBytes(data, Stream) {
+  const cs = new Stream('deflate-raw');
+  const w = cs.writable.getWriter();
+  w.write(data);
+  w.close();
+  return new Uint8Array(await new Response(cs.readable).arrayBuffer());
+}
+
+async function shareRack() {
+  try {
+    const r = clone(rack());
+    delete r.id;
+    const packed = await streamBytes(new TextEncoder().encode(JSON.stringify({ bpm: session.bpm, swing: session.swing, rack: r })), CompressionStream);
+    const url = `${location.origin}${location.pathname}#r=${b64url(packed)}`;
+    try {
+      await navigator.clipboard.writeText(url);
+      toast(`Lien copié (${Math.round(url.length / 1024)} Ko) : collez-le pour partager ce rack.`, 4000);
+    } catch (e) {
+      prompt('Copiez ce lien pour partager le rack :', url);
+    }
+  } catch (err) {
+    toast('Partage impossible dans ce navigateur : ' + err.message, 4000);
+  }
+}
+
+async function loadSharedFromHash() {
+  const m = location.hash.match(/^#r=([A-Za-z0-9_-]+)$/);
+  if (!m) return false;
+  try {
+    const json = new TextDecoder().decode(await streamBytes(unb64url(m[1]), DecompressionStream));
+    const j = JSON.parse(json);
+    const r = j.rack;
+    sanitizeRack(r);
+    ensureArr(r);
+    r.id = nextRackId();
+    if (session.racks.length < MAX_RACKS) session.racks.push(r);
+    else session.racks[session.active] = r;
+    session.active = session.racks.indexOf(r);
+    if (j.bpm) session.bpm = j.bpm;
+    if (j.swing !== undefined) session.swing = j.swing;
+    history.replaceState(null, '', location.pathname);
+    toast('Rack partagé ouvert dans un nouvel onglet.');
+    return true;
+  } catch (err) {
+    toast('Lien de partage illisible.', 4000);
+    return false;
+  }
+}
+
+const pinch = { pts: new Map(), active: false, d0: 0, z0: 1 };
+
+function onPinchDown(e) {
+  if (e.pointerType !== 'touch') return;
+  pinch.pts.set(e.pointerId, [e.clientX, e.clientY]);
+  if (pinch.pts.size === 2) {
+    const [a, b] = [...pinch.pts.values()];
+    pinch.active = true;
+    pinch.d0 = Math.hypot(a[0] - b[0], a[1] - b[1]) || 1;
+    pinch.z0 = ui.zoom;
+    knobDrag = null;
+    modDrag = null;
+    panDrag = null;
+    dragCable = null;
+  }
+}
+
+function onPinchMove(e) {
+  if (!pinch.pts.has(e.pointerId)) return;
+  pinch.pts.set(e.pointerId, [e.clientX, e.clientY]);
+  if (pinch.pts.size < 2) return;
+  const [a, b] = [...pinch.pts.values()];
+  const d = Math.hypot(a[0] - b[0], a[1] - b[1]);
+  const r = els.rack.getBoundingClientRect();
+  setZoom(pinch.z0 * (d / pinch.d0), (a[0] + b[0]) / 2 - r.left, (a[1] + b[1]) / 2 - r.top);
+}
+
+function endPinch(e) {
+  pinch.pts.delete(e.pointerId);
+  if (pinch.pts.size < 2) pinch.active = false;
+}
+
+// ---------------------------------------------------------------------------
 // Démarrage
 // ---------------------------------------------------------------------------
 
@@ -1855,6 +2826,20 @@ function bind() {
   els.undo.addEventListener('click', undo);
   els.clear.addEventListener('click', doClear);
   els.rackAdd.addEventListener('click', addRack);
+  els.songBtn.addEventListener('click', () => setSong(!session.song.on));
+  els.midiLearn.addEventListener('click', toggleMidiLearn);
+  els.sampleInput.addEventListener('change', () => {
+    if (els.sampleInput.files[0]) loadSampleFile(els.sampleInput.files[0]);
+    els.sampleInput.value = '';
+  });
+  document.addEventListener('change', (e) => {
+    const sel = e.target.closest && e.target.closest('[data-midi-out]');
+    if (sel) {
+      midi.outId = sel.value;
+      saveMidi();
+    }
+  });
+  els.rack.addEventListener('pointerdown', onPinchDown);
   $('#browser-close').addEventListener('click', closeBrowser);
   $('#dock-toggle').addEventListener('click', () => {
     ui.dockOpen = !ui.dockOpen;
@@ -1899,13 +2884,15 @@ function bind() {
     decor.placeButtonStain();
   });
   // Le navigateur exige un geste pour démarrer l'audio : on prépare le moteur au premier clic.
-  document.addEventListener('pointerdown', () => ensureAudio(), { once: true });
+  document.addEventListener('pointerdown', () => ensureAudio().then((ok) => ok && pushSamples()), { once: true });
 }
 
 function init() {
   grabEls();
   document.documentElement.dataset.theme = ui.theme;
   session = loadSession() || newSession();
+  session.song = session.song || { on: false, bars: 16 };
+  for (const r of session.racks) ensureArr(r);
   decor.D.els = els;
   decor.D.ui = ui;
   decor.D.state = () => {
@@ -1917,6 +2904,15 @@ function init() {
   bind();
   renderAll();
   setDock(ui.dock);
+  els.songBtn.setAttribute('aria-pressed', String(session.song.on));
+  els.songLabel.textContent = session.song.on ? `MORCEAU ${session.song.bars}` : 'BOUCLE';
+  loadSharedFromHash().then((ok) => {
+    if (!ok) return;
+    syncEngineAll();
+    renderAll();
+    fitView();
+    persist();
+  });
   for (const b of $$('[data-tool]')) b.setAttribute('aria-pressed', String(b.dataset.tool === ui.tool));
   requestAnimationFrame(() => {
     fitView();
@@ -1935,7 +2931,8 @@ function init() {
     isPlaying: () => audio.playing,
     audioState: () => (audio.ctx ? audio.ctx.state : 'none'),
     addCable, removeCable, addModule, deleteModule, doRandom, doVariation, doKnobs, togglePart, switchRack, addRack,
-    play, stop, setParam, exportWav,
+    play, stop, setParam, exportWav, exportStems, exportMidi, shareRack, setSong, captureClip, variationClip, automate,
+    getMidi: () => midi, onMidiMessage, loadBank,
   };
 }
 

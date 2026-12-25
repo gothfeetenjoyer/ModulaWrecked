@@ -53,31 +53,31 @@ export const PART_COLOR = {
 const S = (id, label, bpm, o) => ({ id, label, bpm, swing: 0, sc: [0], root: [33, 40], mod: 2, ...o });
 
 export const STYLES = [
-  S('techno', 'Techno', [124, 132], { d: 'four', k: [0, 2, 1], h: [0, 1], parts: ['kick', 'clap', 'hat', 'perc', 'bass', 'lead', 'pad'], bass: { acid: 1, sub: 2, fm: 1, reese: 1 }, lead: { fold: 2, fm: 1, ring: 1, unison: 1 }, pad: [4, 0, 3], fx: { duck: 0.5, dist: 0.3, crush: 0.1 }, mod: 3, sc: [0, 3, 2] }),
+  S('techno', 'Techno', [124, 132], { d: 'four', k: [0, 2, 1], h: [0, 1], parts: ['kick', 'clap', 'hat', 'perc', 'bass', 'lead', 'pad'], bass: { acid: 1, sub: 2, fm: 1, reese: 1 }, lead: { fold: 2, fm: 1, ring: 1, unison: 1 , wavetable: 1}, pad: [4, 0, 3], fx: { duck: 0.5, dist: 0.3, crush: 0.1 }, mod: 3, sc: [0, 3, 2] }),
   S('hardgroove', 'Hard groove', [132, 140], { d: 'four', k: [1, 0], h: [0, 1], swing: 0.08, parts: ['kick', 'clap', 'hat', 'cymbal', 'perc', 'bass'], bass: { sub: 2, fm: 1 }, lead: { fold: 1, ring: 1 }, pad: [4], fx: { duck: 0.4, dist: 0.4 }, mod: 3, sc: [0, 2] }),
-  S('hardtechno', 'Hard techno', [145, 155], { d: 'four', k: [3, 2], h: [1, 0], parts: ['kick', 'clap', 'hat', 'perc', 'bass', 'lead', 'atmos'], bass: { fm: 2, sub: 1, reese: 1 }, lead: { fold: 2, ring: 1 }, pad: [4], fx: { duck: 0.6, dist: 0.7, crush: 0.3 }, mod: 3, sc: [3, 0] }),
-  S('berlin', 'Berlin', [126, 134], { d: 'four', k: [2, 0], h: [0, 1], parts: ['kick', 'hat', 'perc', 'bass', 'pad', 'atmos'], bass: { sub: 2, acid: 1 }, lead: { fold: 1, fm: 1 }, pad: [4, 3], fx: { duck: 0.5, dist: 0.2 }, mod: 4, sc: [0, 3] }),
+  S('hardtechno', 'Hard techno', [145, 155], { d: 'four', k: [3, 2], h: [1, 0], parts: ['kick', 'clap', 'hat', 'perc', 'bass', 'lead', 'atmos'], bass: { fm: 2, sub: 1, reese: 1 , wt: 1}, lead: { fold: 2, ring: 1 , wavetable: 1}, pad: [4], fx: { duck: 0.6, dist: 0.7, crush: 0.3 }, mod: 3, sc: [3, 0] }),
+  S('berlin', 'Berlin', [126, 134], { d: 'four', k: [2, 0], h: [0, 1], parts: ['kick', 'hat', 'perc', 'bass', 'pad', 'atmos'], bass: { sub: 2, acid: 1 , wt: 1}, lead: { fold: 1, fm: 1 , wavetable: 2}, pad: [4, 3], fx: { duck: 0.5, dist: 0.2 }, mod: 4, sc: [0, 3] }),
   S('acid', 'Acid', [126, 136], { d: 'four', k: [0, 1], h: [0, 1], parts: ['kick', 'clap', 'hat', 'bass', 'lead', 'pad'], bass: { acid: 5, sub: 1 }, lead: { acidlead: 2, fold: 1 }, pad: [0, 4], fx: { duck: 0.3, dist: 0.4 }, mod: 3, sc: [0, 3, 2] }),
   S('dub', 'Dub', [112, 122], { d: 'four', k: [0, 2], h: [1, 3], swing: 0.1, parts: ['kick', 'snare', 'hat', 'bass', 'pad', 'atmos'], bass: { sub: 3, pluck: 1 }, lead: { pluck: 2 }, pad: [0, 1, 4], fx: { duck: 0.3, send: 1 }, mod: 3, sc: [0, 2] }),
-  S('ambient', 'Ambient', [70, 96], { d: 'sparse', k: [0], h: [3, 2], parts: ['perc', 'lead', 'pad', 'atmos', 'bass'], bass: { sub: 1, pluck: 1 }, lead: { pluck: 3, fm: 1 }, pad: [2, 4, 3, 0], fx: { send: 1 }, mod: 4, sc: [1, 5, 2] }),
+  S('ambient', 'Ambient', [70, 96], { d: 'sparse', k: [0], h: [3, 2], parts: ['perc', 'lead', 'pad', 'atmos', 'bass'], bass: { sub: 1, pluck: 1 }, lead: { pluck: 3, fm: 1 , wavetable: 1}, pad: [2, 4, 3, 0], fx: { send: 1 }, mod: 4, sc: [1, 5, 2] }),
   S('house', 'House', [120, 126], { d: 'four', k: [1, 0], h: [0, 1, 3], swing: 0.12, parts: ['kick', 'clap', 'hat', 'cymbal', 'bass', 'lead', 'pad'], bass: { sub: 2, pluck: 1, fm: 1 }, lead: { pluck: 2, unison: 1 }, pad: [1, 0, 3], fx: { duck: 0.5 }, mod: 2, sc: [2, 0, 1] }),
-  S('electro', 'Electro', [124, 132], { d: 'broken', k: [1, 0], h: [0, 1], parts: ['kick', 'snare', 'clap', 'hat', 'bass', 'lead', 'pad'], bass: { sub: 1, fm: 2, acid: 1 }, lead: { fm: 2, ring: 1 }, pad: [0, 2], fx: { dist: 0.2, crush: 0.2 }, mod: 3, sc: [0, 3] }),
+  S('electro', 'Electro', [124, 132], { d: 'broken', k: [1, 0], h: [0, 1], parts: ['kick', 'snare', 'clap', 'hat', 'bass', 'lead', 'pad'], bass: { sub: 1, fm: 2, acid: 1 }, lead: { fm: 2, ring: 1 , wavetable: 1}, pad: [0, 2], fx: { dist: 0.2, crush: 0.2 }, mod: 3, sc: [0, 3] }),
   S('breaks', 'Breaks', [128, 138], { d: 'broken', k: [1, 0], h: [1, 0, 3], swing: 0.08, parts: ['kick', 'snare', 'hat', 'perc', 'bass', 'lead', 'pad'], bass: { reese: 2, sub: 1 }, lead: { fm: 1, pluck: 1 }, pad: [0, 4], fx: { dist: 0.3, crush: 0.2 }, mod: 3, sc: [0, 2] }),
-  S('idm', 'IDM', [96, 140], { d: 'random', k: [0, 1, 2], h: [1, 3, 0], parts: ['kick', 'snare', 'hat', 'perc', 'lead', 'pad', 'bass', 'atmos'], bass: { fm: 2, pluck: 1 }, lead: { fm: 2, fold: 1, pluck: 1, ring: 1 }, pad: [2, 3, 4], fx: { crush: 0.4, send: 0.6 }, mod: 5, sc: [8, 0, 3, 7] }),
-  S('trance', 'Trance', [136, 142], { d: 'four', k: [1, 0], h: [0, 1], parts: ['kick', 'clap', 'hat', 'cymbal', 'bass', 'lead', 'pad'], bass: { sub: 3, unison: 1 }, lead: { unison: 4, pluck: 1 }, pad: [0, 3], fx: { duck: 0.7, send: 0.6 }, mod: 2, sc: [0, 6] }),
+  S('idm', 'IDM', [96, 140], { d: 'random', k: [0, 1, 2], h: [1, 3, 0], parts: ['kick', 'snare', 'hat', 'perc', 'lead', 'pad', 'bass', 'atmos'], bass: { fm: 2, pluck: 1 , wt: 1}, lead: { fm: 2, fold: 1, pluck: 1, ring: 1 , wavetable: 2}, pad: [2, 3, 4], fx: { crush: 0.4, send: 0.6 }, mod: 5, sc: [8, 0, 3, 7] }),
+  S('trance', 'Trance', [136, 142], { d: 'four', k: [1, 0], h: [0, 1], parts: ['kick', 'clap', 'hat', 'cymbal', 'bass', 'lead', 'pad'], bass: { sub: 3, unison: 1 }, lead: { unison: 4, pluck: 1 , wavetable: 2}, pad: [0, 3], fx: { duck: 0.7, send: 0.6 }, mod: 2, sc: [0, 6] }),
   S('industrial', 'Industrial', [110, 135], { d: 'broken', k: [3, 2], h: [1, 0], parts: ['kick', 'snare', 'perc', 'hat', 'bass', 'lead', 'atmos'], bass: { fm: 2, reese: 1 }, lead: { fold: 2, ring: 2 }, pad: [4, 3], fx: { dist: 0.8, crush: 0.5 }, mod: 4, sc: [3, 8] }),
   S('garage', 'Garage', [130, 136], { d: 'broken', k: [1, 0], h: [3, 1], swing: 0.22, parts: ['kick', 'snare', 'clap', 'hat', 'bass', 'lead', 'pad'], bass: { fm: 2, reese: 1 }, lead: { pluck: 2, unison: 1 }, pad: [1, 0], fx: { duck: 0.3 }, mod: 2, sc: [2, 0] }),
   S('downtempo', 'Downtempo', [84, 100], { d: 'half', k: [0], h: [3, 1], swing: 0.1, parts: ['kick', 'snare', 'hat', 'bass', 'lead', 'pad', 'atmos'], bass: { sub: 2, pluck: 1 }, lead: { pluck: 2, fm: 1 }, pad: [3, 1, 0], fx: { send: 0.8 }, mod: 3, sc: [2, 4] }),
   S('schranz', 'Schranz', [148, 158], { d: 'four', k: [3], h: [1, 0], parts: ['kick', 'clap', 'hat', 'perc', 'cymbal', 'bass'], bass: { fm: 1, sub: 1 }, lead: { fold: 1, ring: 1 }, pad: [4], fx: { duck: 0.4, dist: 0.8, crush: 0.3 }, mod: 3, sc: [3] }),
-  S('psytrance', 'Psytrance', [140, 146], { d: 'four', k: [1, 0], h: [1, 0], parts: ['kick', 'hat', 'clap', 'bass', 'lead', 'atmos'], bass: { offbeat: 4 }, lead: { fm: 2, fold: 1 }, pad: [4, 2], fx: { duck: 0.3, send: 0.7 }, mod: 4, sc: [3, 7] }),
-  S('jungle', 'Jungle', [160, 172], { d: 'dnb', k: [0, 1], h: [1, 2], parts: ['kick', 'snare', 'hat', 'perc', 'bass', 'pad', 'atmos'], bass: { reese: 2, sub: 2 }, lead: { pluck: 1 }, pad: [0, 3], fx: { send: 0.7 }, mod: 3, sc: [0, 2] }),
-  S('dnb', 'Drum & bass', [170, 176], { d: 'dnb', k: [1, 0], h: [1, 0], parts: ['kick', 'snare', 'hat', 'cymbal', 'bass', 'lead', 'pad'], bass: { reese: 4, fm: 1 }, lead: { unison: 1, pluck: 1 }, pad: [0, 4], fx: { dist: 0.3 }, mod: 3, sc: [0, 2] }),
+  S('psytrance', 'Psytrance', [140, 146], { d: 'four', k: [1, 0], h: [1, 0], parts: ['kick', 'hat', 'clap', 'bass', 'lead', 'atmos'], bass: { offbeat: 4 }, lead: { fm: 2, fold: 1 , wavetable: 1}, pad: [4, 2], fx: { duck: 0.3, send: 0.7 }, mod: 4, sc: [3, 7] }),
+  S('jungle', 'Jungle', [160, 172], { d: 'dnb', k: [0, 1], h: [1, 2], parts: ['kick', 'snare', 'hat', 'perc', 'bass', 'pad', 'atmos'], bass: { reese: 2, sub: 2 , wt: 1}, lead: { pluck: 1 }, pad: [0, 3], fx: { send: 0.7 }, mod: 3, sc: [0, 2] }),
+  S('dnb', 'Drum & bass', [170, 176], { d: 'dnb', k: [1, 0], h: [1, 0], parts: ['kick', 'snare', 'hat', 'cymbal', 'bass', 'lead', 'pad'], bass: { reese: 4, fm: 1 , wt: 2}, lead: { unison: 1, pluck: 1 , wavetable: 1}, pad: [0, 4], fx: { dist: 0.3 }, mod: 3, sc: [0, 2] }),
   S('footwork', 'Footwork', [158, 162], { d: 'foot', k: [0, 2], h: [1, 3], parts: ['kick', 'clap', 'hat', 'perc', 'bass', 'lead'], bass: { sub: 2 }, lead: { pluck: 1, fm: 1 }, pad: [3, 0], fx: { crush: 0.3 }, mod: 2, sc: [0, 4] }),
   S('grime', 'Grime', [138, 142], { d: 'half', k: [0, 3], h: [1, 0], parts: ['kick', 'snare', 'hat', 'bass', 'lead', 'perc'], bass: { fm: 1, sub: 1, reese: 1 }, lead: { ring: 1, fm: 1, pluck: 1 }, pad: [0, 3], fx: { crush: 0.2 }, mod: 2, sc: [3, 0] }),
-  S('detroit', 'Detroit', [122, 130], { d: 'four', k: [1, 0], h: [0, 2], parts: ['kick', 'clap', 'hat', 'cymbal', 'bass', 'lead', 'pad'], bass: { sub: 2, acid: 1 }, lead: { unison: 1, fm: 1 }, pad: [0, 1], fx: { send: 0.5 }, mod: 3, sc: [2, 0] }),
+  S('detroit', 'Detroit', [122, 130], { d: 'four', k: [1, 0], h: [0, 2], parts: ['kick', 'clap', 'hat', 'cymbal', 'bass', 'lead', 'pad'], bass: { sub: 2, acid: 1 }, lead: { unison: 1, fm: 1 , wavetable: 1}, pad: [0, 1], fx: { send: 0.5 }, mod: 3, sc: [2, 0] }),
   S('chicago', 'Chicago', [120, 128], { d: 'four', k: [1, 0], h: [0, 3], swing: 0.14, parts: ['kick', 'clap', 'hat', 'bass', 'lead', 'pad'], bass: { sub: 1, acid: 1 }, lead: { pluck: 1, acidlead: 1 }, pad: [1, 0], fx: { duck: 0.3 }, mod: 2, sc: [2, 1] }),
   S('italo', 'Italo', [112, 122], { d: 'four', k: [0, 1], h: [0, 1], parts: ['kick', 'snare', 'hat', 'bass', 'lead', 'pad'], bass: { offbeat: 2, sub: 1 }, lead: { unison: 2, pluck: 1 }, pad: [0, 3], fx: { send: 0.6 }, mod: 2, sc: [0, 1] }),
-  S('synthwave', 'Synthwave', [96, 112], { d: 'half', k: [0, 1], h: [0, 1], parts: ['kick', 'snare', 'hat', 'bass', 'lead', 'pad'], bass: { offbeat: 2, sub: 1 }, lead: { unison: 3 }, pad: [0, 3], fx: { send: 0.8 }, mod: 2, sc: [0, 1] }),
+  S('synthwave', 'Synthwave', [96, 112], { d: 'half', k: [0, 1], h: [0, 1], parts: ['kick', 'snare', 'hat', 'bass', 'lead', 'pad'], bass: { offbeat: 2, sub: 1 }, lead: { unison: 3 , wavetable: 1}, pad: [0, 3], fx: { send: 0.8 }, mod: 2, sc: [0, 1] }),
   S('ebm', 'EBM', [118, 128], { d: 'four', k: [1, 3], h: [1, 0], parts: ['kick', 'snare', 'hat', 'bass', 'lead', 'perc'], bass: { offbeat: 3, fm: 1 }, lead: { fold: 1, ring: 1 }, pad: [4, 3], fx: { dist: 0.5 }, mod: 2, sc: [3, 0] }),
 ];
 
@@ -376,6 +376,10 @@ function subVoice(b, part, seq, oscType, extra = {}) {
   b.cable(seq.id, seq.cv, osc, 'pitch');
   const out = oscType === 'vco' ? pick(r, ['saw', 'saw', 'sq']) : oscType === 'unison' ? 'l' : 'out';
   let src = [osc, out];
+  if (oscType === 'wavetable') {
+    const m = modSource(b, part);
+    b.cable(m[0], m[1], osc, 'pos');
+  }
   if (extra.fold) {
     const f = b.mod('fold', part);
     b.jitter(f);
@@ -451,6 +455,11 @@ const PART_BUILDERS = {
         b.cable(m[0], m[1], f, 'cv');
         src = [f, 'out'];
       }
+    } else if (chance(r, style.chaos || ['idm', 'breaks', 'footwork', 'jungle', 'industrial'].includes(style.id) ? 0.45 : 0.12)) {
+      voice = b.mod('sampler', part, { chop: round2(between(r, 0.4, 1)), slices: pick(r, [4, 8, 8, 16]) });
+      b.jitter(voice, 1, ['chop', 'slices']);
+      b.cable(trig[0], trig[1], voice, 'trig');
+      src = [voice, 'out'];
     } else {
       voice = b.mod('perc', part);
       b.jitter(voice);
@@ -475,7 +484,7 @@ const PART_BUILDERS = {
 
   bass(b, part, ids) {
     const { r, style } = b;
-    const kind = style.chaos ? pick(r, ['acid', 'sub', 'fm', 'reese', 'pluck', 'offbeat']) : weighted(r, style.bass || { sub: 1 });
+    const kind = style.chaos ? pick(r, ['acid', 'sub', 'fm', 'reese', 'pluck', 'offbeat', 'wt']) : weighted(r, style.bass || { sub: 1 });
     const root = b.root;
     let src;
     if (kind === 'acid') {
@@ -502,15 +511,15 @@ const PART_BUILDERS = {
       src = [p, 'out'];
     } else {
       const seq = seqFor(b, part, ids, kind === 'offbeat' ? 'offbeat' : chance(r, 0.2) ? 'chance' : 'step', b.scale, root);
-      const osc = kind === 'fm' ? 'fmosc' : kind === 'reese' ? 'unison' : 'vco';
-      src = subVoice(b, part, seq, osc, { osc: osc === 'unison' ? { spread: round2(between(r, 0.15, 0.4)), sub: 0.5 } : {} });
+      const osc = kind === 'fm' ? 'fmosc' : kind === 'reese' ? 'unison' : kind === 'wt' ? 'wavetable' : 'vco';
+      src = subVoice(b, part, seq, osc, { osc: osc === 'unison' ? { spread: round2(between(r, 0.15, 0.4)), sub: 0.5 } : osc === 'wavetable' ? { sub: 0.5, oct: -1 } : {} });
     }
     toMixer(b, ids, src, part, 0.8, 0, between(r, 0, 0.15));
   },
 
   lead(b, part, ids) {
     const { r, style } = b;
-    const kind = style.chaos ? pick(r, ['fold', 'fm', 'unison', 'pluck', 'ring', 'acidlead']) : weighted(r, style.lead || { pluck: 1 });
+    const kind = style.chaos ? pick(r, ['fold', 'fm', 'unison', 'pluck', 'ring', 'acidlead', 'wavetable']) : weighted(r, style.lead || { pluck: 1 });
     const root = b.root + 24;
     let src;
     if (kind === 'acidlead') {
@@ -548,8 +557,14 @@ const PART_BUILDERS = {
       src = [g, 'out'];
     } else {
       const seq = seqFor(b, part, ids, chance(r, 0.35) ? 'chance' : 'step', b.scale, root, chance(r, 0.15) ? 's8' : 's16');
-      const osc = kind === 'fm' ? 'fmosc' : kind === 'unison' ? 'unison' : 'vco';
+      const osc = kind === 'fm' ? 'fmosc' : kind === 'unison' ? 'unison' : kind === 'wavetable' ? 'wavetable' : 'vco';
       src = subVoice(b, part, seq, osc, { fold: kind === 'fold', ring: kind === 'ring', ftype: chance(r, 0.2) ? 1 : 0 });
+      if (chance(r, 0.3)) {
+        const ch = b.mod('chorus', part);
+        b.jitter(ch);
+        b.cable(src[0], src[1], ch, 'l');
+        src = [ch, 'l'];
+      }
     }
     toMixer(b, ids, src, part, 0.55, between(r, -0.3, 0.3), between(r, 0.2, 0.6));
   },
@@ -568,7 +583,15 @@ const PART_BUILDERS = {
       const ms = modSource(b, part);
       b.cable(ms[0], ms[1], p, 'cut');
     }
-    toMixer(b, ids, [p, 'l'], part, 0.7, between(r, -0.2, 0.2), between(r, 0.3, 0.7));
+    let src = [p, 'l'];
+    if (chance(r, 0.35)) {
+      const ch = b.mod('chorus', part);
+      b.jitter(ch);
+      b.cable(p, 'l', ch, 'l');
+      b.cable(p, 'r', ch, 'r');
+      src = [ch, 'l'];
+    }
+    toMixer(b, ids, src, part, 0.7, between(r, -0.2, 0.2), between(r, 0.3, 0.7));
   },
 
   atmos(b, part, ids) {
@@ -578,6 +601,13 @@ const PART_BUILDERS = {
       const t = b.mod('texture', part);
       b.jitter(t);
       src = [t, 'l'];
+      if (chance(r, 0.3)) {
+        const g = b.mod('grains', part, { mix: 0.7 });
+        b.jitter(g, 1, ['mix', 'freeze']);
+        b.cable(t, 'l', g, 'l');
+        b.cable(t, 'r', g, 'r');
+        src = [g, 'l'];
+      }
       if (chance(r, 0.5)) {
         const f = b.mod('vcf', part, { type: pick(r, [0, 1]), freq: Math.round(between(r, 600, 5000)) });
         b.cable(t, 'l', f, 'in');
@@ -691,6 +721,16 @@ export function generateRack(styleId, seed = newSeed(), opts = {}) {
     const d = b.mod('dist', null, { mix: round2(between(r, 0.3, 0.7)), drive: round2(between(r, 0.1, 0.5)) });
     link(d);
   }
+  if (chance(r, style.chaos ? 0.3 : ['techno', 'hardtechno', 'hardgroove', 'schranz', 'house', 'trance', 'dnb', 'breaks'].includes(style.id) ? 0.45 : 0.2)) {
+    const c = b.mod('comp', null);
+    b.jitter(c);
+    link(c);
+  }
+  if (chance(r, style.chaos ? 0.3 : 0.2)) {
+    const e = b.mod('eq', null);
+    b.jitter(e);
+    link(e);
+  }
   const dl = b.mod('delay', null);
   b.jitter(dl);
   link(dl);
@@ -706,7 +746,7 @@ export function generateRack(styleId, seed = newSeed(), opts = {}) {
   b.cable(chain[2], chain[3], out, 'r');
   // Départ effet : un deuxième écho ou une grande réverbération, renvoyés dans la sortie.
   if (chance(r, style.chaos ? 0.6 : 0.35 + (fx.send ?? 0) * 0.5)) {
-    const t = chance(r, 0.5) ? 'reverb' : 'delay';
+    const t = chance(r, style.chaos || style.id === 'ambient' || style.id === 'idm' ? 0.3 : 0.1) ? 'grains' : chance(r, 0.5) ? 'reverb' : 'delay';
     const s = b.mod(t, null, { mix: 1 });
     b.jitter(s, 1, ['mix', 'freeze']);
     b.cable(mixer, 'send', s, 'l');

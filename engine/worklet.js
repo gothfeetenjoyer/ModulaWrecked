@@ -1776,6 +1776,550 @@ class Output extends Mod {
   }
 }
 
+// ---------------------------------------------------------------------------
+// Modules v5 : wavetable, sampler, grains, looper, vocoder, comp, EQ, chorus, MIDI
+// ---------------------------------------------------------------------------
+
+const WT_SIZE = 1024;
+const WT_LEVELS = [48, 10];
+let WT = null;
+
+function wtAmp(b, t, k) {
+  switch (b) {
+    case 0: {
+      const saw = 1 / k;
+      const sq = k % 2 ? 1 / k : 0;
+      const tri = k % 2 ? (((k - 1) / 2) % 2 ? -1 : 1) / (k * k) : 0;
+      return t < 0.5 ? saw + (sq - saw) * t * 2 : sq + (tri * 2.5 - sq) * (t - 0.5) * 2;
+    }
+    case 1: {
+      const w = 0.5 - 0.46 * t;
+      return Math.sin(Math.PI * k * w) / k;
+    }
+    case 2: {
+      const c = 2 + t * 22;
+      return 0.3 / k + Math.exp(-((k - c) * (k - c)) / 8);
+    }
+    case 3: {
+      const reg = { 1: [1, 1], 2: [0.6, 0.9], 3: [0.2, 0.7], 4: [0.35, 0.8], 6: [0.05, 0.6], 8: [0.15, 0.55], 12: [0, 0.35], 16: [0, 0.25] }[k];
+      return reg ? reg[0] + (reg[1] - reg[0]) * t : 0;
+    }
+    case 4: {
+      const set = [1, 3, 5, 8, 13, 21, 34];
+      return set.includes(k) ? Math.exp(-(k - 1) * (1 - t) * 0.18) / Math.sqrt(k) : 0;
+    }
+    case 5: {
+      const f1 = 3 + 4 * t;
+      const f2 = 8 + 12 * (1 - t);
+      return 0.15 / k + Math.exp(-((k - f1) ** 2) / 3) + 0.6 * Math.exp(-((k - f2) ** 2) / 5);
+    }
+    case 6: {
+      const fr = Math.round(t * 7);
+      return (k * (fr + 3)) % 7 < 3 ? 1 / k : 0;
+    }
+    case 7:
+      return 1 / Math.pow(k, 1 - 0.65 * t);
+    case 8:
+      return k === 1 ? 1 : (k % 2 ? 1 - t : t) / k;
+    case 9: {
+      const set = [1, 2, 4, 8, 16, 32];
+      const i = set.indexOf(k);
+      return i >= 0 ? Math.exp(-Math.abs(i - t * 5) * 0.9) : 0;
+    }
+    case 10: {
+      const r = 2 + 6 * t;
+      return (1 / k) * (0.5 + 2 * Math.exp(-((k - r) ** 2) / 3));
+    }
+    default: {
+      const x = Math.sin((Math.round(t * 7) * 97 + k) * 12.9898) * 43758.5453;
+      return (x - Math.floor(x)) / Math.sqrt(k);
+    }
+  }
+}
+
+function buildWT() {
+  WT = [];
+  for (let b = 0; b < 12; b++) {
+    const frames = [];
+    for (let fr = 0; fr < 8; fr++) {
+      const t = fr / 7;
+      const levels = [];
+      for (const H of WT_LEVELS) {
+        const tab = new Float32Array(WT_SIZE + 1);
+        for (let k = 1; k <= H; k++) {
+          const a = wtAmp(b, t, k);
+          if (!a) continue;
+          const ph = b === 11 ? k * 2.39996 : 0;
+          const w = (TAU * k) / WT_SIZE;
+          for (let i = 0; i < WT_SIZE; i++) tab[i] += a * Math.sin(w * i + ph);
+        }
+        let pk = 1e-9;
+        for (let i = 0; i < WT_SIZE; i++) pk = Math.max(pk, Math.abs(tab[i]));
+        for (let i = 0; i < WT_SIZE; i++) tab[i] /= pk;
+        tab[WT_SIZE] = tab[0];
+        levels.push(tab);
+      }
+      frames.push(levels);
+    }
+    WT.push(frames);
+  }
+}
+
+class Wavetable extends Mod {
+  init() {
+    if (!WT) buildWT();
+    this.ph = 0;
+    this.sub = 0;
+  }
+
+  process(n) {
+    const { pitch, pos } = this.in;
+    const p = this.p;
+    const bank = WT[clamp(p.bank | 0, 0, 11)];
+    const q = p.crush > 0.01 ? Math.pow(2, 16 - p.crush * 13) : 0;
+    for (let i = 0; i < n; i++) {
+      const f = hz(pitch[i] + p.oct);
+      this.ph += f / SR;
+      if (this.ph >= 1) this.ph -= 1;
+      const lvl = f * WT_LEVELS[0] < SR * 0.45 ? 0 : 1;
+      const fp = clamp(p.pos + pos[i] * p.amt, 0, 1) * 7;
+      const f0 = Math.min(6, Math.floor(fp));
+      const ff = fp - f0;
+      const x = this.ph * WT_SIZE;
+      const i0 = Math.floor(x);
+      const xf = x - i0;
+      const a = bank[f0][lvl];
+      const b = bank[f0 + 1][lvl];
+      const va = a[i0] + (a[i0 + 1] - a[i0]) * xf;
+      const vb = b[i0] + (b[i0 + 1] - b[i0]) * xf;
+      let y = (va + (vb - va) * ff) * 0.8;
+      if (q) y = Math.round(y * q) / q;
+      this.sub += f * 0.5 / SR;
+      if (this.sub >= 1) this.sub -= 1;
+      this.out.out[i] = y + Math.sin(TAU * this.sub) * p.sub * 0.6;
+    }
+  }
+}
+
+let DEFAULT_SAMPLE = null;
+function defaultSample() {
+  if (DEFAULT_SAMPLE) return DEFAULT_SAMPLE;
+  // Son intégré synthétisé : un coup métallique et granuleux, sans échantillon extérieur.
+  const len = Math.round(SR * 0.9);
+  const buf = new Float32Array(len);
+  let pc = 0;
+  let pm = 0;
+  let lp = 0;
+  for (let i = 0; i < len; i++) {
+    const t = i / SR;
+    pc += 196 / SR;
+    pm += (196 * 2.76) / SR;
+    const env = Math.exp(-t * 5);
+    const fm = Math.sin(TAU * pc + 3.2 * Math.exp(-t * 9) * Math.sin(TAU * pm));
+    lp += (bi() - lp) * 0.2;
+    buf[i] = (fm * 0.7 + lp * Math.exp(-t * 30) * 0.8) * env;
+  }
+  DEFAULT_SAMPLE = { buf, sr: SR };
+  return DEFAULT_SAMPLE;
+}
+
+class Sampler extends Mod {
+  init() {
+    this.smp = null;
+    this.pos = 0;
+    this.end = 0;
+    this.rate = 1;
+    this.t = 0;
+    this.active = false;
+    this.dir = 1;
+    this.vel = 1;
+  }
+
+  setSample(buf, sr) {
+    this.smp = buf && buf.length ? { buf, sr } : null;
+  }
+
+  process(n) {
+    const { trig, pitch } = this.in;
+    const p = this.p;
+    const s = this.smp || defaultSample();
+    const L = s.buf.length;
+    const o = this.out.out;
+    for (let i = 0; i < n; i++) {
+      if (this.edge('trig', trig[i])) {
+        this.vel = trig[i];
+        let a = p.start;
+        let span = p.len;
+        if (p.chop > 0 && Math.random() < p.chop) {
+          const sl = Math.max(2, Math.round(p.slices));
+          a = Math.floor(Math.random() * sl) / sl;
+          span = 1 / sl;
+        }
+        const st = Math.floor(clamp(a, 0, 0.999) * L);
+        const en = Math.min(L - 1, st + Math.max(64, Math.floor(span * L)));
+        this.rev = p.rev >= 0.5;
+        this.pos = this.rev ? en : st;
+        this.lo = st;
+        this.hi = en;
+        this.rate = Math.pow(2, p.tune / 12 + pitch[i]) * (s.sr / SR);
+        this.t = 0;
+        this.active = true;
+      }
+      if (!this.active) {
+        o[i] = 0;
+        continue;
+      }
+      const i0 = Math.floor(this.pos);
+      const f = this.pos - i0;
+      const y = s.buf[i0] + ((s.buf[Math.min(L - 1, i0 + 1)] || 0) - s.buf[i0]) * f;
+      const env = p.decay >= 0.99 ? 1 : Math.exp(-this.t / ((0.03 + p.decay * 1.5) * SR));
+      const edgeFade = Math.min(1, (this.rev ? this.pos - this.lo : this.hi - this.pos) / 64);
+      o[i] = y * env * edgeFade * this.vel * p.level;
+      this.t++;
+      this.pos += this.rev ? -this.rate : this.rate;
+      if (this.pos >= this.hi || this.pos <= this.lo) this.active = false;
+    }
+  }
+}
+
+const GRAIN_ST = [-12, -7, -5, 0, 5, 7, 12];
+
+class Grains extends Mod {
+  init() {
+    this.size = Math.ceil(SR * 4);
+    this.buf = new Float32Array(this.size);
+    this.w = 0;
+    this.grains = [];
+    this.next = 0;
+  }
+
+  process(n) {
+    const { l, r } = this.in;
+    const p = this.p;
+    const gl = Math.max(64, Math.floor(p.size * SR));
+    const rate = Math.pow(2, (GRAIN_ST[p.pitch | 0] ?? 0) / 12);
+    const every = SR / p.dens;
+    for (let i = 0; i < n; i++) {
+      if (p.freeze < 0.5) {
+        this.buf[this.w] = (l[i] + r[i]) * 0.5;
+        this.w = (this.w + 1) % this.size;
+      }
+      if (--this.next <= 0) {
+        this.next = every * (0.6 + Math.random() * 0.8);
+        if (this.grains.length < 40) {
+          const back = gl * rate + 256 + Math.random() * p.spread * SR * 1.5;
+          let st = this.w - back;
+          while (st < 0) st += this.size;
+          const pan = (Math.random() * 2 - 1) * p.spread;
+          this.grains.push({ pos: st, t: 0, gl: pan < 0 ? 1 : 1 - pan, gr: pan > 0 ? 1 : 1 + pan });
+        }
+      }
+      let wl = 0;
+      let wr = 0;
+      for (let g = this.grains.length - 1; g >= 0; g--) {
+        const G = this.grains[g];
+        const x = G.t / gl;
+        if (x >= 1) {
+          this.grains.splice(g, 1);
+          continue;
+        }
+        const win = 0.5 - 0.5 * Math.cos(TAU * x);
+        const i0 = Math.floor(G.pos) % this.size;
+        const v = this.buf[i0] * win;
+        wl += v * G.gl;
+        wr += v * G.gr;
+        G.pos += rate;
+        if (G.pos >= this.size) G.pos -= this.size;
+        G.t++;
+      }
+      const k = 1 / Math.sqrt(Math.max(1, (p.dens * p.size) / 2));
+      this.out.l[i] = l[i] * (1 - p.mix) + wl * k * p.mix * 1.4;
+      this.out.r[i] = r[i] * (1 - p.mix) + wr * k * p.mix * 1.4;
+    }
+  }
+}
+
+class Looper extends Mod {
+  init() {
+    this.max = Math.ceil(SR * 30);
+    this.bl = new Float32Array(this.max);
+    this.br = new Float32Array(this.max);
+    this.free = 0;
+  }
+
+  process(n) {
+    const { l, r, rec } = this.in;
+    const p = this.p;
+    const e = this.eng;
+    const bars = [1, 2, 4][p.bars | 0] || 2;
+    const s16 = (60 / e.bpm / 4) * SR;
+    const len = Math.max(256, Math.min(this.max, Math.floor(bars * 16 * s16)));
+    const speed = [0.5, 1, 2][p.speed | 0] || 1;
+    for (let i = 0; i < n; i++) {
+      let idx;
+      if (e.playing) idx = Math.floor((((e.pos16[i] % (bars * 16)) + bars * 16) % (bars * 16)) * s16);
+      else idx = this.free++;
+      idx %= len;
+      const recOn = p.rec >= 0.5 || rec[i] > 0.1;
+      if (recOn) {
+        this.bl[idx] = this.bl[idx] * p.fb + l[i];
+        this.br[idx] = this.br[idx] * p.fb + r[i];
+      }
+      let ri = Math.floor(idx * speed) % len;
+      if (p.rev >= 0.5) ri = len - 1 - ri;
+      this.out.l[i] = l[i] * (1 - 0.5 * p.mix) + this.bl[ri] * p.mix;
+      this.out.r[i] = r[i] * (1 - 0.5 * p.mix) + this.br[ri] * p.mix;
+    }
+  }
+}
+
+const VOC_BANDS = 16;
+
+class Vocoder extends Mod {
+  init() {
+    this.m = Array.from({ length: VOC_BANDS }, () => new Svf());
+    this.c = Array.from({ length: VOC_BANDS }, () => new Svf());
+    this.env = new Float32Array(VOC_BANDS);
+    this.key = '';
+  }
+
+  process(n) {
+    const { car, mod } = this.in;
+    const p = this.p;
+    const key = `${p.q}|${p.shift}`;
+    if (key !== this.key) {
+      this.key = key;
+      const k = 0.5 - p.q * 0.42;
+      for (let b = 0; b < VOC_BANDS; b++) {
+        const f = 120 * Math.pow(8000 / 120, b / (VOC_BANDS - 1));
+        this.m[b].coef(f, k);
+        this.c[b].coef(f * Math.pow(2, p.shift), k);
+      }
+    }
+    const att = coefT(0.002);
+    const rel = coefT(p.rel);
+    for (let i = 0; i < n; i++) {
+      let y = 0;
+      for (let b = 0; b < VOC_BANDS; b++) {
+        this.m[b].tick(mod[i]);
+        this.c[b].tick(car[i]);
+        const a = Math.abs(this.m[b].bp);
+        this.env[b] += (a - this.env[b]) * (a > this.env[b] ? att : rel);
+        y += this.c[b].bp * this.env[b];
+      }
+      this.out.out[i] = car[i] * (1 - p.mix) + Math.tanh(y * 6) * p.mix;
+    }
+  }
+}
+
+class Comp extends Mod {
+  init() {
+    this.env = 0;
+  }
+
+  process(n) {
+    const { l, r, sc } = this.in;
+    const p = this.p;
+    const useSc = sc !== ZERO;
+    const att = coefT(p.atk);
+    const rel = coefT(p.rel);
+    const mk = Math.pow(10, p.gain / 20);
+    for (let i = 0; i < n; i++) {
+      const x = useSc ? Math.abs(sc[i]) : Math.max(Math.abs(l[i]), Math.abs(r[i]));
+      this.env += (x - this.env) * (x > this.env ? att : rel);
+      const db = 20 * Math.log10(this.env + 1e-9);
+      const over = db - p.thr;
+      let gr = 0;
+      if (over > 3) gr = over * (1 - 1 / p.ratio);
+      else if (over > -3) gr = ((over + 3) ** 2 / 12) * (1 - 1 / p.ratio);
+      const g = Math.pow(10, -gr / 20) * mk;
+      this.out.l[i] = l[i] * (1 - p.mix) + l[i] * g * p.mix;
+      this.out.r[i] = r[i] * (1 - p.mix) + r[i] * g * p.mix;
+    }
+  }
+}
+
+function biquad(type, f, gainDb, q) {
+  const A = Math.pow(10, gainDb / 40);
+  const w = (TAU * f) / SR;
+  const cw = Math.cos(w);
+  const sw = Math.sin(w);
+  const alpha = sw / (2 * q);
+  let b0;
+  let b1;
+  let b2;
+  let a0;
+  let a1;
+  let a2;
+  if (type === 'peak') {
+    b0 = 1 + alpha * A;
+    b1 = -2 * cw;
+    b2 = 1 - alpha * A;
+    a0 = 1 + alpha / A;
+    a1 = -2 * cw;
+    a2 = 1 - alpha / A;
+  } else {
+    const sq = 2 * Math.sqrt(A) * alpha;
+    if (type === 'low') {
+      b0 = A * (A + 1 - (A - 1) * cw + sq);
+      b1 = 2 * A * (A - 1 - (A + 1) * cw);
+      b2 = A * (A + 1 - (A - 1) * cw - sq);
+      a0 = A + 1 + (A - 1) * cw + sq;
+      a1 = -2 * (A - 1 + (A + 1) * cw);
+      a2 = A + 1 + (A - 1) * cw - sq;
+    } else {
+      b0 = A * (A + 1 + (A - 1) * cw + sq);
+      b1 = -2 * A * (A - 1 + (A + 1) * cw);
+      b2 = A * (A + 1 + (A - 1) * cw - sq);
+      a0 = A + 1 - (A - 1) * cw + sq;
+      a1 = 2 * (A - 1 - (A + 1) * cw);
+      a2 = A + 1 - (A - 1) * cw - sq;
+    }
+  }
+  return [b0 / a0, b1 / a0, b2 / a0, a1 / a0, a2 / a0];
+}
+
+class Eq extends Mod {
+  init() {
+    this.key = '';
+    this.st = Array.from({ length: 6 }, () => [0, 0, 0, 0]);
+  }
+
+  process(n) {
+    const { l, r } = this.in;
+    const p = this.p;
+    const key = `${p.low}|${p.mid}|${p.freq}|${p.high}`;
+    if (key !== this.key) {
+      this.key = key;
+      this.c = [biquad('low', 120, p.low, 0.7), biquad('peak', p.freq, p.mid, 0.9), biquad('high', 8000, p.high, 0.7)];
+    }
+    const run = (x, ch) => {
+      for (let b = 0; b < 3; b++) {
+        const c = this.c[b];
+        const s = this.st[ch * 3 + b];
+        const y = c[0] * x + c[1] * s[0] + c[2] * s[1] - c[3] * s[2] - c[4] * s[3];
+        s[1] = s[0];
+        s[0] = x;
+        s[3] = s[2];
+        s[2] = y;
+        x = y;
+      }
+      return x;
+    };
+    for (let i = 0; i < n; i++) {
+      this.out.l[i] = run(l[i], 0);
+      this.out.r[i] = run(r[i], 1);
+    }
+  }
+}
+
+class Chorus extends Mod {
+  init() {
+    this.size = Math.ceil(SR * 0.06);
+    this.bl = new Float32Array(this.size);
+    this.br = new Float32Array(this.size);
+    this.w = 0;
+    this.ph = 0;
+  }
+
+  tap(buf, d) {
+    let rp = this.w - d;
+    while (rp < 0) rp += this.size;
+    const i0 = Math.floor(rp);
+    const f = rp - i0;
+    return buf[i0 % this.size] * (1 - f) + buf[(i0 + 1) % this.size] * f;
+  }
+
+  process(n) {
+    const { l, r } = this.in;
+    const p = this.p;
+    const base = 0.012 * SR;
+    const dep = 0.006 * SR * p.depth;
+    for (let i = 0; i < n; i++) {
+      this.bl[this.w] = l[i];
+      this.br[this.w] = r[i];
+      this.ph += p.rate / SR;
+      if (this.ph >= 1) this.ph -= 1;
+      let wl = 0;
+      let wr = 0;
+      for (let v = 0; v < 3; v++) {
+        const a = Math.sin(TAU * (this.ph + v / 3));
+        wl += this.tap(this.bl, base + dep * a);
+        wr += this.tap(this.br, base + dep * Math.sin(TAU * (this.ph + v / 3 + 0.25)));
+      }
+      this.w = (this.w + 1) % this.size;
+      this.out.l[i] = l[i] * (1 - 0.5 * p.mix) + (wl / 3) * p.mix;
+      this.out.r[i] = r[i] * (1 - 0.5 * p.mix) + (wr / 3) * p.mix;
+    }
+  }
+}
+
+class MidiIn extends Mod {
+  init() {
+    this.notes = [];
+    this.cv = 0;
+    this.vel = 0;
+    this.mod = 0;
+    this.gap = 0;
+  }
+
+  onMidi(st, d1, d2) {
+    const ch = (st & 15) + 1;
+    if (this.p.chan > 0 && ch !== Math.round(this.p.chan)) return;
+    const type = st & 0xf0;
+    if (type === 0x90 && d2 > 0) {
+      this.notes = this.notes.filter((x) => x !== d1);
+      this.notes.push(d1);
+      this.cv = (d1 - 60) / 12;
+      this.vel = d2 / 127;
+      this.gap = 2;
+    } else if (type === 0x80 || (type === 0x90 && d2 === 0)) {
+      this.notes = this.notes.filter((x) => x !== d1);
+      if (this.notes.length) this.cv = (this.notes[this.notes.length - 1] - 60) / 12;
+    } else if (type === 0xb0 && d1 === 1) this.mod = d2 / 127;
+  }
+
+  process(n) {
+    const o = this.out;
+    const on = this.notes.length > 0;
+    for (let i = 0; i < n; i++) {
+      let g = on ? 1 : 0;
+      if (this.gap > 0) {
+        g = 0;
+        this.gap--;
+      }
+      o.gate[i] = g;
+      o.pitch[i] = this.cv + this.p.oct;
+      o.vel[i] = this.vel;
+      o.mod[i] = this.mod;
+    }
+  }
+}
+
+class MidiOut extends Mod {
+  init() {
+    this.note = -1;
+  }
+
+  process(n) {
+    const { pitch, gate, vel } = this.in;
+    const ch = clamp(Math.round(this.p.chan), 1, 16) - 1;
+    for (let i = 0; i < n; i++) {
+      const v = gate[i];
+      const pv = this.pv.g || 0;
+      this.pv.g = v;
+      if (v > 0.1 && pv <= 0.1) {
+        if (this.note >= 0) this.eng.midiOut.push([0x80 | ch, this.note, 0]);
+        this.note = clamp(Math.round(pitch[i] * 12 + 60), 0, 127);
+        this.eng.midiOut.push([0x90 | ch, this.note, clamp(Math.round(vel[i] * 127), 1, 127)]);
+      } else if (v <= 0.1 && pv > 0.1 && this.note >= 0) {
+        this.eng.midiOut.push([0x80 | ch, this.note, 0]);
+        this.note = -1;
+      }
+    }
+  }
+}
+
 const CLASSES = {
   clock: Clock, drumseq: DrumSeq, stepseq: StepSeq, acidseq: AcidSeq, euclid: Euclid, chance: Chance, quant: Quant,
   vco: Vco, unison: Unison, fmosc: FmOsc, noise: Noise, acid: Acid, pluck: Pluck, pad: Pad, texture: Texture,
@@ -1784,6 +2328,8 @@ const CLASSES = {
   lfo: Lfo, adsr: Adsr, func: Func, wander: Wander, vca: Vca, cvmix: CvMix,
   delay: Delay, reverb: Reverb, crush: Crush, duck: Duck,
   mixer: Mixer, output: Output,
+  wavetable: Wavetable, sampler: Sampler, grains: Grains, looper: Looper, vocoder: Vocoder, comp: Comp, eq: Eq, chorus: Chorus,
+  midiin: MidiIn, midiout: MidiOut,
 };
 
 // ---------------------------------------------------------------------------
@@ -1802,6 +2348,12 @@ class Engine {
     this.master = 1;
     this.peak = [0, 0];
     this.loop16 = 0;
+    this.song = { on: false, bars: 16 };
+    this.curBar = -1;
+    this.frame = 0;
+    this.capture = null;
+    this.events = [];
+    this.midiOut = [];
   }
 
   setRacks(list) {
@@ -1827,6 +2379,13 @@ class Engine {
       busL: new Float32Array(N),
       busR: new Float32Array(N),
       peak: [0, 0],
+      arr: spec.arr || null,
+      curClip: old ? old.curClip : null,
+      glide: null,
+      fade: 0,
+      barMute: false,
+      auto: {},
+      cap: [],
     };
     for (const m of spec.modules || []) {
       const C = CLASSES[m.type];
@@ -1895,8 +2454,49 @@ class Engine {
     return r ? r.mods.get(modId) : null;
   }
 
+  setCapture(list) {
+    this.capture = list || null;
+  }
+
+  // Applique le clip de la mesure b (mode morceau).
+  applyBar(rack, b) {
+    if (rack.glide) for (const [m, k, , v] of rack.glide) m.p[k] = v;
+    rack.glide = null;
+    const arr = rack.arr;
+    rack.fade = 0;
+    rack.barMute = false;
+    if (!arr || !arr.tl) return;
+    const id = arr.tl[b] ?? null;
+    rack.barMute = id === null;
+    rack.fade = (arr.fd && arr.fd[b]) || 0;
+    if (id === null || id === rack.curClip) return;
+    const clip = arr.clips && arr.clips[id];
+    if (!clip) return;
+    const glide = arr.gl && arr.gl[b];
+    const list = [];
+    for (const modId in clip.p || {}) {
+      const m = rack.mods.get(modId);
+      if (!m) continue;
+      const ps = clip.p[modId];
+      for (const k in ps) {
+        if (!(k in m.p)) continue;
+        const d = m.def.params[k];
+        if (glide && !d.opts && !d.bool && !d.step) list.push([m, k, m.p[k], Number(ps[k])]);
+        else m.p[k] = Number(ps[k]);
+      }
+    }
+    for (const modId in clip.d || {}) {
+      const m = rack.mods.get(modId);
+      if (m) m.data = clip.d[modId];
+    }
+    rack.glide = list.length ? list : null;
+    rack.curClip = id;
+  }
+
   play() {
     this.pos = 0;
+    this.curBar = -1;
+    this.frame = 0;
     this.playing = true;
     for (const r of this.racks) for (const m of r.mods.values()) if (m.onPlay) m.onPlay();
   }
@@ -1919,6 +2519,14 @@ class Engine {
     this.pw16 = Math.max((2 * this.bpm) / 15 / SR, (0.003 * this.bpm) / 15);
     L.fill(0);
     R.fill(0);
+    const songOn = this.song.on && this.playing;
+    const p0 = this.pos16[0];
+    const bar = Math.floor(p0 / 16);
+    const barFrac = (p0 - bar * 16) / 16;
+    if (songOn && bar !== this.curBar) {
+      this.curBar = bar;
+      for (const rack of this.racks) this.applyBar(rack, bar);
+    }
     const anySolo = this.racks.some((r) => r.solo && r.on);
     for (const rack of this.racks) {
       rack.busL.fill(0);
@@ -1926,6 +2534,24 @@ class Engine {
       if (!rack.on) {
         rack.peak = [0, 0];
         continue;
+      }
+      if (songOn) {
+        if (rack.glide) for (const [m, k, a, b] of rack.glide) m.p[k] = a + (b - a) * barFrac;
+        const auto = rack.arr && rack.arr.auto;
+        if (auto && auto.length) {
+          const x = p0 / 16;
+          const i0 = Math.floor(x);
+          for (const lane of auto) {
+            const v0 = lane.pts[i0];
+            if (v0 === null || v0 === undefined) continue;
+            const v1 = lane.pts[i0 + 1];
+            const m = rack.mods.get(lane.mod);
+            if (!m || !(lane.key in m.p)) continue;
+            const v = v1 === null || v1 === undefined ? v0 : v0 + (v1 - v0) * (x - i0);
+            m.p[lane.key] = v;
+            rack.auto[lane.mod + '|' + lane.key] = v;
+          }
+        }
       }
       for (const m of rack.order) {
         if (m.sums) {
@@ -1939,8 +2565,14 @@ class Engine {
         }
         m.process(n);
       }
+      if (this.capture) this.captureRack(rack);
       const audible = !anySolo || rack.solo;
-      const g = audible ? rack.gain : 0;
+      let g = audible ? rack.gain : 0;
+      if (songOn) {
+        if (rack.barMute) g = 0;
+        else if (rack.fade === 1) g *= barFrac;
+        else if (rack.fade === 2) g *= 1 - barFrac;
+      }
       let pl = 0;
       let pr = 0;
       for (let i = 0; i < n; i++) {
@@ -1969,6 +2601,30 @@ class Engine {
       if (Math.abs(b) > pr) pr = Math.abs(b);
     }
     this.peak = [pl, pr];
+    this.frame += n;
+  }
+
+  // Capture des notes (export MIDI) : fronts des gates choisis, hauteur lue sur une sortie CV.
+  captureRack(rack) {
+    for (const c of this.capture) {
+      if (c.rack !== rack.id) continue;
+      const m = rack.mods.get(c.mod);
+      if (!m) continue;
+      const g = m.out[c.gate];
+      if (!g) continue;
+      const cv = c.cv ? m.out[c.cv] : null;
+      const vel = c.vel ? m.out[c.vel] : null;
+      for (let i = 0; i < g.length; i++) {
+        const v = g[i];
+        const pv = c.pv || 0;
+        c.pv = v;
+        if (v > 0.1 && pv <= 0.1) {
+          const note = cv ? clamp(Math.round(cv[i] * 12 + 60), 0, 127) : c.note;
+          const velo = clamp(Math.round((vel ? vel[i] : v) * 127), 1, 127);
+          this.events.push([c.id, this.frame + i, 1, note, velo]);
+        } else if (v <= 0.1 && pv > 0.1) this.events.push([c.id, this.frame + i, 0]);
+      }
+    }
   }
 
   report() {
@@ -1977,13 +2633,18 @@ class Engine {
       const seq = {};
       const lv = {};
       for (const [id, m] of r.mods) {
-        if (m.pos !== undefined) seq[id] = m.pos;
+        if (m.pos !== undefined && m.type !== 'sampler') seq[id] = m.pos;
         if (m.type === 'mixer') lv[id] = Array.from(m.lv);
         else if (m.type === 'output') lv[id] = m.peak;
       }
-      racks[r.id] = { seq, lv, peak: r.peak };
+      racks[r.id] = { seq, lv, peak: r.peak, auto: r.auto, clip: r.curClip };
     }
-    return { t: 'tick', pos: this.pos, playing: this.playing, peak: this.peak, racks };
+    const msg = { t: 'tick', pos: this.pos, playing: this.playing, peak: this.peak, racks };
+    if (this.midiOut.length) {
+      msg.midi = this.midiOut;
+      this.midiOut = [];
+    }
+    return msg;
   }
 }
 
@@ -1995,6 +2656,8 @@ class MWProcessor extends AudioWorkletProcessor {
     this.offline = !!o.offline;
     this.count = 0;
     if (o.state) this.onMsg(Object.assign({ t: 'state' }, o.state));
+    if (o.samples) for (const s of o.samples) this.onMsg(Object.assign({ t: 'sample' }, s));
+    if (o.capture) this.eng.setCapture(o.capture);
     if (o.autoplay) this.eng.play();
     this.port.onmessage = (e) => this.onMsg(e.data);
   }
@@ -2007,9 +2670,29 @@ class MWProcessor extends AudioWorkletProcessor {
           if (m.bpm) e.bpm = m.bpm;
           if (m.swing !== undefined) e.swing = m.swing;
           if (m.master !== undefined) e.master = m.master;
-          if (m.loop16 !== undefined) e.loop16 = m.loop16;
+          if (m.song) {
+            e.song = m.song;
+            e.loop16 = m.song.on ? m.song.bars * 16 : 0;
+          }
           e.setRacks(m.racks || []);
           break;
+        case 'song':
+          e.song = { on: !!m.on, bars: m.bars || 16 };
+          e.loop16 = e.song.on ? e.song.bars * 16 : 0;
+          e.curBar = -1;
+          if (!e.song.on) for (const r of e.racks) {
+            r.curClip = null;
+            r.glide = null;
+          }
+          break;
+        case 'midi':
+          for (const r of e.racks) for (const mod of r.mods.values()) if (mod.onMidi) mod.onMidi(m.data[0], m.data[1], m.data[2]);
+          break;
+        case 'sample': {
+          const mod = e.findMod(m.rack, m.mod);
+          if (mod && mod.setSample) mod.setSample(m.buf, m.sr);
+          break;
+        }
         case 'rackpatch':
           e.setRack(m.rack);
           break;
@@ -2070,6 +2753,10 @@ class MWProcessor extends AudioWorkletProcessor {
       }
     }
     if (!this.offline && ++this.count % 8 === 0) this.port.postMessage(this.eng.report());
+    if (this.offline && this.eng.events.length) {
+      this.port.postMessage({ t: 'cap', ev: this.eng.events });
+      this.eng.events = [];
+    }
     return true;
   }
 }
