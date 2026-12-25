@@ -1,6 +1,6 @@
 // Décor Blame! de MODULAWRECKED : mégastructure, règles, oscilloscope,
 // bandeau, écran de démarrage, textures de papier et de trame.
-import { mulberry32 } from './gen.js';
+import { mulberry32 } from './gen.js?v=510';
 
 const $ = (s, r = document) => r.querySelector(s);
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));

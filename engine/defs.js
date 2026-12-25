@@ -66,8 +66,11 @@ function mixerParams() {
     p[`snd${i}`] = P(`FX ${i}`, 0, 1, 0, { rnd: [0, 0.5], hide: true });
     p[`mu${i}`] = B(`M ${i}`, 0, { rnd: false, hide: true });
     p[`so${i}`] = B(`S ${i}`, 0, { rnd: false, hide: true });
+    // Gain d'entrée réglé par le mixage automatique (0 = à mesurer).
+    p[`tr${i}`] = P(`TRIM ${i}`, 0, 8, 0, { rnd: false, hide: true });
   }
   p.master = P('MASTER', 0, 1.2, 0.9, { rnd: false });
+  p.auto = B('AUTO MIX', 0, { rnd: false });
   return p;
 }
 
@@ -511,9 +514,9 @@ export const DEFS = {
   // ---------------------------------------------------------------- mixage
   mixer: {
     cat: 'mix', title: 'mix 8', w: 430, ui: 'mixer',
-    hint: 'Mélangeur 8 voies : niveau, panoramique, départ effet, mute et solo par voie. La sortie FX alimente un écho ou une réverbération.',
+    hint: 'Mélangeur 8 voies stéréo : niveau, panoramique, départ effet, mute et solo par voie. La prise R reçoit le canal droit d’une source stéréo. AUTO MIX mesure chaque voie au départ et règle son gain d’entrée pour un équilibre propre. La sortie FX alimente un écho ou une réverbération.',
     params: mixerParams(),
-    ins: [['in1', '1'], ['in2', '2'], ['in3', '3'], ['in4', '4'], ['in5', '5'], ['in6', '6'], ['in7', '7'], ['in8', '8']],
+    ins: [1, 2, 3, 4, 5, 6, 7, 8].flatMap((i) => [[`in${i}`, `${i}`], [`r${i}`, `${i}R`, `in${i}`]]),
     outs: [['l', 'L'], ['r', 'R'], ['send', 'FX']],
   },
   output: {

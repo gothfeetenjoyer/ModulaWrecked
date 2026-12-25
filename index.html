@@ -13,8 +13,8 @@
       document.documentElement.setAttribute('data-theme', mwPrefs.v === 3 && mwPrefs.theme === 'light' ? 'light' : 'dark');
     } catch (e) { /* préférences indisponibles */ }
   </script>
-  <link rel="stylesheet" href="style.css?v=502">
-  <script type="module" src="app.js?v=502"></script>
+  <link rel="stylesheet" href="style.css?v=510">
+  <script type="module" src="app.js?v=510"></script>
 </head>
 <body>
   <svg class="sprite" aria-hidden="true" focusable="false">
@@ -200,7 +200,7 @@
               <div class="arrange" id="arrange"></div>
             </div>
             <div class="pane pane-bank" data-pane="bank">
-              <div class="pane-bar"><span class="pane-hint">Racks prêts à jouer. Clic : remplacer le rack affiché · + : l’ouvrir dans un nouveau rack.</span></div>
+              <div class="pane-bar"><span class="pane-hint">Vos derniers tirages, puis des racks prêts à jouer. Clic : remplacer le rack affiché · + : l’ouvrir dans un nouveau rack.</span></div>
               <div class="bank" id="bank"></div>
             </div>
             <div class="pane pane-midi" data-pane="midi">
@@ -220,6 +220,7 @@
                   <p>Choisissez un <b>style</b> puis <b>Aléatoire</b> : un patch complet est construit, avec ses modules, ses câbles et ses motifs. Chaque Aléatoire donne d’autres modules et un autre câblage.</p>
                   <p><b>Variation</b> garde le patch et change les motifs et les réglages, plus ou moins fort (S, M, W). <b>Boutons aléatoires</b> relance tous les réglages.</p>
                   <p>Les <b>parties</b> (Kick, Snare, Bass…) ajoutent ou retirent un petit patch branché sur une voie du mélangeur. Le cadenas protège une partie des changements.</p>
+                  <p><b>AUTO MIX</b> (sur le mélangeur) mesure chaque voie pendant 4 mesures et règle son gain d’entrée : le kick devant, la basse juste derrière, les charleys en retrait. ↻ remesure tout. Chaque tirage est gardé dans <b>Banque › Derniers tirages</b>.</p>
                 </div>
                 <div class="card">
                   <h3 class="pane-title">Câbler</h3>

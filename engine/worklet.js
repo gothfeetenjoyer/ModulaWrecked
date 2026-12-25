@@ -3,7 +3,7 @@
 // Les câbles relient librement une sortie à une entrée ; plusieurs câbles sur
 // une même entrée s'additionnent ; une boucle de rétroaction prend un bloc de retard.
 
-import { DEFS, SCALES, CHORDS, SYNC_DIVS, DELAY_DIVS } from './defs.js';
+import { DEFS, SCALES, CHORDS, SYNC_DIVS, DELAY_DIVS } from './defs.js?v=510';
 
 const SR = sampleRate;
 const N = 128;
@@ -11,6 +11,9 @@ const TAU = Math.PI * 2;
 const C4 = 261.6255653005986;
 const ZERO = new Float32Array(N);
 const constBufs = new Map();
+// Division des sorties de l'horloge, en doubles croches.
+const CLK_DIV = { s16: 1, s8: 2, s4: 4, t16: 2 / 3, t8: 4 / 3, bar: 16 };
+const XF_LEN = 240;
 
 function constBuf(v) {
   let b = constBufs.get(v);
@@ -23,6 +26,17 @@ function constBuf(v) {
 
 const clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
 const hz = (cv) => C4 * Math.pow(2, cv);
+
+// Table de sinus (phase 0..1) : bien plus rapide que Math.sin dans les boucles.
+const ST_N = 4096;
+const SIN_T = new Float32Array(ST_N + 1);
+for (let i = 0; i <= ST_N; i++) SIN_T[i] = Math.sin((TAU * i) / ST_N);
+function fsin(ph) {
+  const x = (ph - Math.floor(ph)) * ST_N;
+  const i = x | 0;
+  const a = SIN_T[i];
+  return a + (SIN_T[i + 1] - a) * (x - i);
+}
 const frac = (x) => x - Math.floor(x);
 const coefT = (seconds) => 1 - Math.exp(-1 / Math.max(1, seconds * SR));
 const bi = () => Math.random() * 2 - 1;
@@ -61,6 +75,7 @@ class Svf {
     this.a1 = 1;
     this.a2 = 0;
     this.a3 = 0;
+    this.cnt = 0;
   }
 
   coef(f, k) {
@@ -83,8 +98,13 @@ class Svf {
     return v2;
   }
 
+  // Fréquence modulée : coefficients recalculés tous les 4 échantillons
+  // (la tangente coûte cher ; l'écart est inaudible à cette cadence).
   run(x, f, k) {
-    this.coef(f, k);
+    if (--this.cnt <= 0 || k !== this.k) {
+      this.coef(f, k);
+      this.cnt = 4;
+    }
     return this.tick(x);
   }
 }
@@ -187,6 +207,26 @@ class ClockedSeq extends Mod {
 
   onPlay() {
     this.step = -1;
+  }
+
+  seqLen() {
+    return Math.max(1, Math.round(this.p.len));
+  }
+
+  // Recale le pas sur la position du transport (module créé ou rack
+  // reconstruit pendant la lecture) : sans ça, un nouveau séquenceur
+  // repart du pas 1 au milieu de la mesure et le groove se décale.
+  syncTo(pos, swing) {
+    const d = this.clkDiv;
+    if (!d) return;
+    let k = Math.floor(pos / d + 1e-9);
+    // Double croche impaire retardée par le swing : pas encore jouée.
+    if (d === 1 && k & 1 && pos - k < swing * 0.33) k--;
+    const len = this.seqLen();
+    this.step = (((k % len) + len) % len);
+    this.pv.clk = 1;
+    this.pv.reset = 1;
+    this.period = Math.round((d * SR * 60) / Math.max(40, this.eng.bpm) / 4);
   }
 
   // Renvoie true au front d'horloge, après avoir traité le reset.
@@ -372,6 +412,10 @@ class AcidSeq extends ClockedSeq {
 }
 
 class Euclid extends ClockedSeq {
+  seqLen() {
+    return Math.max(1, Math.round(this.p.steps));
+  }
+
   setup() {
     this.pw = Math.max(2, Math.round(0.002 * SR));
     this.t1 = 0;
@@ -400,6 +444,10 @@ class Euclid extends ClockedSeq {
 }
 
 class Chance extends ClockedSeq {
+  seqLen() {
+    return Math.max(2, Math.round(this.p.len));
+  }
+
   setup() {
     this.mem = Array.from({ length: 16 }, () => Math.random());
     this.gm = Array.from({ length: 16 }, () => Math.random());
@@ -485,9 +533,10 @@ class Vco extends Mod {
       const p = this.ph;
       const pw = clamp(this.p.pw + pwm[i] * 0.4, 0.05, 0.95);
       o.saw[i] = sawB(p, dt);
-      o.sq[i] = sqB(p, dt, pw);
+      // Sans composante continue (sinon le VCA en fait un « toc » à chaque note).
+      o.sq[i] = (sqB(p, dt, pw) - (2 * pw - 1)) / (1 + Math.abs(2 * pw - 1));
       o.tri[i] = 1 - 4 * Math.abs(p - 0.5);
-      o.sin[i] = Math.sin(TAU * p);
+      o.sin[i] = fsin(p);
     }
   }
 }
@@ -504,12 +553,14 @@ class Unison extends Mod {
     const pitch = this.in.pitch;
     const spread = 0.04 + this.p.spread * 0.6;
     const w = this.p.width;
+    const ratio = this.ratio || (this.ratio = new Float64Array(7));
+    for (let j = 0; j < 7; j++) ratio[j] = Math.pow(2, (UNI_OFF[j] * spread) / 12) / SR;
     for (let i = 0; i < n; i++) {
       const f = hz(pitch[i] + this.p.oct);
       let l = 0;
       let r = 0;
       for (let j = 0; j < 7; j++) {
-        const dt = Math.min(0.45, f * Math.pow(2, UNI_OFF[j] * spread / 12) / SR);
+        const dt = Math.min(0.45, f * ratio[j]);
         this.ph[j] += dt;
         if (this.ph[j] >= 1) this.ph[j] -= 1;
         const s = sawB(this.ph[j], dt) * (j === 3 ? 1 : 0.75);
@@ -519,7 +570,7 @@ class Unison extends Mod {
       }
       this.sub += f * 0.5 / SR;
       if (this.sub >= 1) this.sub -= 1;
-      const sub = Math.sin(TAU * this.sub) * this.p.sub * 0.8;
+      const sub = fsin(this.sub) * this.p.sub * 0.8;
       this.out.l[i] = l * 0.36 + sub;
       this.out.r[i] = r * 0.36 + sub;
     }
@@ -750,6 +801,36 @@ class Pad extends Mod {
     }
     const glassR = GLASS_R[Math.min(3, Math.floor(color * 3.999))];
     const vibDepth = 0.0012 + 0.004 * p.detune;
+    // Hauteurs, vibrato et ondulations calculés une fois par bloc : la nappe
+    // était le module le plus gourmand (12 % d'un cœur par instance).
+    const vibS = fsin(this.vib);
+    const base = pitch[0];
+    const fv = this.fv || (this.fv = new Float64Array(5));
+    for (let j = 0; j < nv; j++) fv[j] = hz(base + chord[j] / 12);
+    if (model === 4) {
+      const stretch = 0.004 * color;
+      const tiltK = (1.15 - p.cutoff) * 0.45;
+      for (let j = 0; j < nv; j++) {
+        const v = this.v[j];
+        if (!v.inc) {
+          v.inc = new Float64Array(8);
+          v.wl = new Float64Array(8);
+          v.wr = new Float64Array(8);
+        }
+        for (let q = 0; q < 8; q++) {
+          const kf = q + 1;
+          v.inc[q] = (fv[j] * kf * (1 + stretch * Math.pow(kf, 1.3))) / SR;
+          v.lfo[q] += v.lrate[q] * n;
+          if (v.lfo[q] >= 1) v.lfo[q] -= 1;
+          const tilt = (Math.exp(-(kf - 1) * tiltK) / Math.sqrt(kf)) * 0.42;
+          const wob = fsin(v.lfo[q]);
+          v.wl[q] = tilt * (0.55 + 0.45 * wob);
+          v.wr[q] = tilt * (0.55 - 0.45 * wob);
+        }
+      }
+    }
+    const vb = 1 + vibDepth * vibS;
+    const trem = 0.22 * fsin(this.vib * 0.92);
     for (let i = 0; i < n; i++) {
       const g = gate[i] > 0.1;
       if (g && !this.gate) this.tOn = 0;
@@ -759,13 +840,12 @@ class Pad extends Mod {
       this.vib += 5.6 / SR;
       if (this.vib >= 1) this.vib -= 1;
       if (this.env < 0.00002 && !g) continue;
-      const vibS = Math.sin(TAU * this.vib);
-      const base = pitch[i];
       let sl = 0;
       let sr = 0;
+      const glassIdx = model === 2 ? 0.6 + 2.4 * Math.exp(-this.tOn / (0.9 * SR)) + 0.6 * p.cutoff : 0;
       for (let j = 0; j < nv; j++) {
         const v = this.v[j];
-        const f = hz(base + chord[j] / 12);
+        const f = fv[j];
         const dtl = Math.min(0.45, (f * det) / SR);
         const dtr = Math.min(0.45, f / det / SR);
         if (model === 0) {
@@ -777,19 +857,16 @@ class Pad extends Mod {
           sl += v.fl.tick(sawB(v.ph[0], dtl)) * 0.78 + tri;
           sr += v.fr.tick(sawB(v.ph[1], dtr)) * 0.78 + tri;
         } else if (model === 1) {
-          const vb = 1 + vibDepth * vibS;
           let s = 0;
           for (let q = 0; q < 7; q++) {
             v.parts[q] += (f * ORGAN_R[q] * vb) / SR;
             if (v.parts[q] >= 1) v.parts[q] -= 1;
-            s += Math.sin(TAU * v.parts[q]) * (ORGAN_FLUTE[q] * (1 - color) + ORGAN_FULL[q] * color);
+            s += fsin(v.parts[q]) * (ORGAN_FLUTE[q] * (1 - color) + ORGAN_FULL[q] * color);
           }
           const lo = v.fl.tick(s * 0.34);
-          const trem = 0.22 * Math.sin(TAU * this.vib * 0.92);
           sl += lo * (1 + trem);
           sr += lo * (1 - trem);
         } else if (model === 2) {
-          const idx = 0.6 + 2.4 * Math.exp(-this.tOn / (0.9 * SR)) + 0.6 * p.cutoff;
           v.ph[0] += dtl;
           v.ph[1] += dtr;
           v.parts[0] += dtl * glassR;
@@ -798,8 +875,8 @@ class Pad extends Mod {
             if (v.ph[q] >= 1) v.ph[q] -= 1;
             if (v.parts[q] >= 1) v.parts[q] -= 1;
           }
-          sl += Math.sin(TAU * v.ph[0] + idx * Math.sin(TAU * v.parts[0])) * 0.7;
-          sr += Math.sin(TAU * v.ph[1] + idx * Math.sin(TAU * v.parts[1])) * 0.7;
+          sl += fsin(v.ph[0] + (glassIdx * fsin(v.parts[0])) / TAU) * 0.7;
+          sr += fsin(v.ph[1] + (glassIdx * fsin(v.parts[1])) / TAU) * 0.7;
         } else if (model === 3) {
           v.ph[0] += dtl * (1 + 0.003 * vibS);
           v.ph[1] += dtr * (1 - 0.003 * vibS);
@@ -808,32 +885,29 @@ class Pad extends Mod {
           const b = sawB(v.ph[1], dtr);
           let ol = 0;
           let or = 0;
-          const gq = [1, 0.62, 0.32];
           for (let q = 0; q < 3; q++) {
             v.fm[q].tick(a);
             v.fmr[q].tick(b);
-            ol += v.fm[q].bp * gq[q];
-            or += v.fmr[q].bp * gq[q];
+            ol += v.fm[q].bp * VOX_G[q];
+            or += v.fmr[q].bp * VOX_G[q];
           }
           sl += v.fl.tick(ol) * 0.9;
           sr += v.fr.tick(or) * 0.9;
         } else {
           let l = 0;
           let r = 0;
-          const stretch = 0.004 * color;
+          const inc = v.inc;
+          const parts = v.parts;
           for (let q = 0; q < 8; q++) {
-            const kf = q + 1;
-            v.parts[q] += (f * kf * (1 + stretch * Math.pow(kf, 1.3))) / SR;
-            if (v.parts[q] >= 1) v.parts[q] -= 1;
-            v.lfo[q] += v.lrate[q];
-            const tilt = Math.exp(-(kf - 1) * (1.15 - p.cutoff) * 0.45) / Math.sqrt(kf);
-            const s = Math.sin(TAU * v.parts[q]) * tilt;
-            const wob = Math.sin(TAU * v.lfo[q]);
-            l += s * (0.55 + 0.45 * wob);
-            r += s * (0.55 - 0.45 * wob);
+            let ph = parts[q] + inc[q];
+            if (ph >= 1) ph -= Math.floor(ph);
+            parts[q] = ph;
+            const s = fsin(ph);
+            l += s * v.wl[q];
+            r += s * v.wr[q];
           }
-          sl += l * 0.42;
-          sr += r * 0.42;
+          sl += l;
+          sr += r;
         }
       }
       L[i] = sl * gain * this.env;
@@ -841,6 +915,8 @@ class Pad extends Mod {
     }
   }
 }
+
+const VOX_G = [1, 0.62, 0.32];
 
 class Texture extends Mod {
   init() {
@@ -1537,11 +1613,11 @@ class Delay extends Mod {
 
   read(buf, d) {
     let rp = this.w - d;
-    while (rp < 0) rp += this.size;
-    const i0 = Math.floor(rp);
+    if (rp < 0) rp += this.size;
+    const i0 = rp | 0;
     const f = rp - i0;
-    const a = buf[i0 % this.size];
-    const b = buf[(i0 + 1) % this.size];
+    const a = buf[i0];
+    const b = buf[i0 + 1 >= this.size ? 0 : i0 + 1];
     return a + (b - a) * f;
   }
 
@@ -1553,7 +1629,8 @@ class Delay extends Mod {
     if (this.cur === 0) this.cur = target;
     const c = 1 - Math.exp((-TAU * (900 * Math.pow(2, p.tone * 3.8))) / SR);
     const fb = p.fb;
-    const mix = p.mix;
+    const dry = wetDry(p.mix);
+    const wet = p.mix;
     const ping = p.ping >= 0.5;
     for (let i = 0; i < n; i++) {
       this.cur += (target - this.cur) * 0.0004;
@@ -1574,28 +1651,34 @@ class Delay extends Mod {
         this.bl[this.w] = l[i] + fl;
         this.br[this.w] = r[i] + fr;
       }
-      this.w = (this.w + 1) % this.size;
-      this.out.l[i] = l[i] * (1 - 0.5 * mix) + rl * mix;
-      this.out.r[i] = r[i] * (1 - 0.5 * mix) + rr * mix;
+      if (++this.w >= this.size) this.w = 0;
+      this.out.l[i] = l[i] * dry + rl * wet;
+      this.out.r[i] = r[i] * dry + rr * wet;
     }
   }
 }
+
+// Part du signal direct selon MIX : plein jusqu'à 0,5, nul à 1 (départ effet).
+const wetDry = (mix) => (mix <= 0.5 ? 1 - 0.3 * mix : 1.7 * (1 - mix));
 
 const COMB = [1116, 1188, 1277, 1356, 1422, 1491, 1557, 1617];
 const ALLP = [556, 441, 341, 225];
 
 class Reverb extends Mod {
   init() {
-    this.type = -1;
+    this.room = -1;
     this.pre = new Float32Array(Math.ceil(SR * 0.2));
     this.pw = 0;
-    this.build(1);
+    this.build(clamp(this.p.type | 0, 0, 2));
   }
 
-  build(type) {
-    this.type = type;
-    const scale = (SR / 44100) * [0.6, 1, 1.55][type];
-    const mk = (len) => ({ buf: new Float32Array(Math.max(8, Math.round(len * scale))), i: 0, z: 0 });
+  build(room) {
+    this.room = room;
+    const scale = (SR / 44100) * [0.6, 1, 1.55][room];
+    const mk = (len) => {
+      const buf = new Float32Array(Math.max(8, Math.round(len * scale)));
+      return { buf, len: buf.length, i: 0, z: 0 };
+    };
     this.cl = COMB.map((c) => mk(c));
     this.cr = COMB.map((c) => mk(c + 23));
     this.al = ALLP.map((a) => mk(a));
@@ -1605,20 +1688,22 @@ class Reverb extends Mod {
   process(n) {
     const { l, r } = this.in;
     const p = this.p;
-    if ((p.type | 0) !== this.type) this.build(p.type | 0);
+    if (clamp(p.type | 0, 0, 2) !== this.room) this.build(clamp(p.type | 0, 0, 2));
     const freeze = p.freeze >= 0.5;
     const fb = freeze ? 1 : 0.7 + p.decay * 0.28;
     const damp = freeze ? 0 : p.damp * 0.45;
     const ing = freeze ? 0 : 0.015;
     const preLen = Math.max(1, Math.floor(p.pre * 0.15 * SR));
-    const mix = p.mix;
+    const dry = wetDry(p.mix);
+    const wet = p.mix * 3;
+    const plen = this.pre.length;
     for (let i = 0; i < n; i++) {
       const x = (l[i] + r[i]) * 0.5;
       this.pre[this.pw] = x;
       let rp = this.pw - preLen;
-      if (rp < 0) rp += this.pre.length;
+      if (rp < 0) rp += plen;
       const xin = this.pre[rp] * ing;
-      this.pw = (this.pw + 1) % this.pre.length;
+      if (++this.pw >= plen) this.pw = 0;
       let ol = 0;
       let or = 0;
       for (let k = 0; k < 8; k++) {
@@ -1626,29 +1711,29 @@ class Reverb extends Mod {
         const yo = a.buf[a.i];
         a.z = yo * (1 - damp) + a.z * damp;
         a.buf[a.i] = xin + a.z * fb;
-        a.i = (a.i + 1) % a.buf.length;
+        if (++a.i >= a.len) a.i = 0;
         ol += yo;
         const b = this.cr[k];
         const yr = b.buf[b.i];
         b.z = yr * (1 - damp) + b.z * damp;
         b.buf[b.i] = xin + b.z * fb;
-        b.i = (b.i + 1) % b.buf.length;
+        if (++b.i >= b.len) b.i = 0;
         or += yr;
       }
       for (let k = 0; k < 4; k++) {
         const a = this.al[k];
         const bo = a.buf[a.i];
         a.buf[a.i] = ol + bo * 0.5;
-        a.i = (a.i + 1) % a.buf.length;
+        if (++a.i >= a.len) a.i = 0;
         ol = bo - ol;
         const b = this.ar[k];
         const br = b.buf[b.i];
         b.buf[b.i] = or + br * 0.5;
-        b.i = (b.i + 1) % b.buf.length;
+        if (++b.i >= b.len) b.i = 0;
         or = br - or;
       }
-      this.out.l[i] = l[i] * (1 - 0.5 * mix) + ol * 3 * mix;
-      this.out.r[i] = r[i] * (1 - 0.5 * mix) + or * 3 * mix;
+      this.out.l[i] = l[i] * dry + ol * wet;
+      this.out.r[i] = r[i] * dry + or * wet;
     }
   }
 }
@@ -1685,11 +1770,15 @@ class Duck extends Mod {
     const { l, r, sc } = this.in;
     const p = this.p;
     const rel = 1 - coefT(p.rel);
+    const att = coefT(0.003);
     for (let i = 0; i < n; i++) {
       const s = Math.abs(sc[i]);
-      if (this.edge('sc', sc[i])) this.env = 1;
-      else if (s > this.env) this.env += (Math.min(1, s * 2) - this.env) * 0.3;
-      this.env *= rel;
+      if (this.edge('sc', sc[i])) this.att = true;
+      if (this.att) {
+        this.env += (1 - this.env) * att * 3;
+        if (this.env > 0.97) this.att = false;
+      } else if (s > this.env) this.env += (Math.min(1, s * 2) - this.env) * 0.3;
+      else this.env *= rel;
       const g = 1 - p.amt * this.env;
       this.out.l[i] = l[i] * g;
       this.out.r[i] = r[i] * g;
@@ -1701,10 +1790,149 @@ class Duck extends Mod {
 // Mixage
 // ---------------------------------------------------------------------------
 
+// Filtre de pondération K (BS.1770) : la sonie perçue, pour le mixage automatique.
+function kCoefs() {
+  const bq = (b0, b1, b2, a0, a1, a2) => [b0 / a0, b1 / a0, b2 / a0, a1 / a0, a2 / a0];
+  let w = (TAU * 1681.97) / SR;
+  const A = Math.pow(10, 3.99984 / 40);
+  let al = Math.sin(w) / (2 * 0.7071752);
+  const c = Math.cos(w);
+  const sh = bq(
+    A * (A + 1 + (A - 1) * c + 2 * Math.sqrt(A) * al),
+    -2 * A * (A - 1 + (A + 1) * c),
+    A * (A + 1 + (A - 1) * c - 2 * Math.sqrt(A) * al),
+    A + 1 - (A - 1) * c + 2 * Math.sqrt(A) * al,
+    2 * (A - 1 - (A + 1) * c),
+    A + 1 - (A - 1) * c - 2 * Math.sqrt(A) * al,
+  );
+  w = (TAU * 38.1355) / SR;
+  al = Math.sin(w) / (2 * 0.500327);
+  const c2 = Math.cos(w);
+  const hp = bq((1 + c2) / 2, -(1 + c2), (1 + c2) / 2, 1 + al, -2 * c2, 1 - al);
+  return [sh, hp];
+}
+const KW = kCoefs();
+// Sonie visée par voie, mesurée en mono : -21 LUFS (≈ -18 LUFS une fois en stéréo au centre).
+const AUTO_REF = Math.pow(10, (-21 + 0.691) / 10);
+const TRIM_MIN = 0.1;
+const TRIM_MAX = 6;
+
+// Mesure de sonie d'une voie : blocs de 400 ms tous les 100 ms, portes
+// absolue et relative comme BS.1770, sur deux mesures de lecture.
+class Meter {
+  constructor() {
+    this.z = [0, 0, 0, 0, 0, 0, 0, 0];
+    this.zr = [0, 0, 0, 0, 0, 0, 0, 0];
+    this.sub = [0, 0, 0, 0];
+    this.si = 0;
+    this.acc = 0;
+    this.cnt = 0;
+    this.blocks = [];
+    this.played = 0;
+    this.cache = 0;
+    this.eSum = 0;
+    this.eN = 0;
+  }
+
+  // Somme des carrés pondérés K d'un canal sur un bloc.
+  static kSum(x, n, z) {
+    const [s, h] = KW;
+    let acc = 0;
+    for (let i = 0; i < n; i++) {
+      const v = x[i];
+      const y1 = s[0] * v + s[1] * z[0] + s[2] * z[1] - s[3] * z[2] - s[4] * z[3];
+      z[1] = z[0];
+      z[0] = v;
+      z[3] = z[2];
+      z[2] = y1;
+      const y2 = h[0] * y1 + h[1] * z[4] + h[2] * z[5] - h[3] * z[6] - h[4] * z[7];
+      z[5] = z[4];
+      z[4] = y1;
+      z[7] = z[6];
+      z[6] = y2;
+      acc += y2 * y2;
+    }
+    return acc;
+  }
+
+  // Stéréo : moyenne des puissances gauche et droite (une source mono au centre
+  // et une nappe stéréo décorrélée de même sonie donnent la même mesure).
+  push(xl, xr, n) {
+    const acc = xr ? (Meter.kSum(xl, n, this.z) + Meter.kSum(xr, n, this.zr)) * 0.5 : Meter.kSum(xl, n, this.z);
+    this.acc += acc;
+    this.cnt += n;
+    this.played += n;
+    if (this.cnt >= SR * 0.1) {
+      const v = this.acc / this.cnt;
+      // Estimation rapide avant le premier bloc de 400 ms : moyenne des tranches non muettes.
+      if (v > 1.17e-7) {
+        this.eSum += v;
+        this.eN++;
+      }
+      this.sub[this.si] = v;
+      this.si = (this.si + 1) & 3;
+      this.acc = 0;
+      this.cnt = 0;
+      const ms = (this.sub[0] + this.sub[1] + this.sub[2] + this.sub[3]) / 4;
+      if (this.played >= SR * 0.4) {
+        this.blocks.push(ms);
+        this.cache = -1;
+      }
+    }
+  }
+
+  // Carré moyen intégré (portes -70 LUFS puis -10 LU), recalculé à chaque nouveau bloc.
+  integrated() {
+    if (!this.blocks.length) return this.eN ? (this.eSum / this.eN) * 0.6 : 0;
+    if (this.cache >= 0) return this.cache;
+    const abs = 1.17e-7;
+    let sum = 0;
+    let k = 0;
+    for (const v of this.blocks) if (v > abs) {
+      sum += v;
+      k++;
+    }
+    let out = 0;
+    if (k) {
+      const gate = (sum / k) * 0.1;
+      sum = 0;
+      k = 0;
+      for (const v of this.blocks) if (v > abs && v > gate) {
+        sum += v;
+        k++;
+      }
+      out = k ? sum / k : 0;
+    }
+    this.cache = out;
+    return out;
+  }
+}
+
 class Mixer extends Mod {
   init() {
     this.lv = new Float32Array(8);
     this.level = 0;
+    this.trim = new Float32Array(8).fill(1);
+    this.meter = new Array(8).fill(null);
+    this.dc = new Float64Array(32);
+  }
+
+  // Rack reconstruit : toute voie encore à mesurer repart de zéro (nouvelle source).
+  set(spec) {
+    super.set(spec);
+    for (let c = 1; c <= 8; c++) {
+      if (this.p[`tr${c}`] > 0) continue;
+      this.meter[c - 1] = null;
+      if (this.p.auto >= 0.5) this.trim[c - 1] = Math.min(this.trim[c - 1], 1);
+    }
+  }
+
+  // Fin de mesure : le gain trouvé devient le réglage TRIM de la voie.
+  freeze(c, v) {
+    const t = Math.round(clamp(v, TRIM_MIN, TRIM_MAX) * 1000) / 1000;
+    this.p[`tr${c + 1}`] = t;
+    this.meter[c] = null;
+    this.eng.trimOut.push([this.rack.id, this.id, c + 1, t]);
   }
 
   process(n) {
@@ -1715,30 +1943,86 @@ class Mixer extends Mod {
     L.fill(0);
     R.fill(0);
     S.fill(0);
+    const auto = p.auto >= 0.5;
+    const playing = this.eng.playing;
+    // Mesure sur 4 mesures (les nappes à attaque lente sont sinon sous-estimées).
+    const bars2 = (4 * 16 * SR * 60) / Math.max(40, this.eng.bpm) / 4;
     let anySolo = false;
     for (let c = 1; c <= 8; c++) if (p[`so${c}`] >= 0.5) anySolo = true;
     for (let c = 1; c <= 8; c++) {
-      const x = this.in[`in${c}`];
-      if (x === ZERO) {
-        this.lv[c - 1] = 0;
+      const xl = this.in[`in${c}`];
+      const xr = this.in[`r${c}`];
+      const ci = c - 1;
+      if (xl === ZERO && xr === ZERO) {
+        this.lv[ci] = 0;
         continue;
       }
+      const stereo = xr !== xl;
+      // Coupe-continu (≈ 4 Hz) puis gain d'entrée.
+      const d = this.dc;
+      const o = ci * 4;
+      const tr = p[`tr${c}`];
+      let target = 1;
+      if (auto && !(tr > 0)) {
+        let m = this.meter[ci];
+        if (!m) m = this.meter[ci] = new Meter();
+        if (playing) {
+          m.push(xl, stereo ? xr : null, n);
+          const ms = m.integrated();
+          if (ms > 0) target = clamp(Math.sqrt(AUTO_REF / ms), TRIM_MIN, TRIM_MAX);
+          else target = this.trim[ci];
+          if (m.played >= bars2 && m.blocks.length >= 8 && ms > 0) this.freeze(ci, target);
+          else if (m.played >= bars2 * 3) this.freeze(ci, ms > 0 ? target : 1);
+        } else target = this.trim[ci];
+      } else if (auto || tr > 0) target = tr > 0 ? tr : 1;
+      // Lissage du gain : pas de saut audible pendant la mesure.
+      const t0 = this.trim[ci];
+      const t1 = t0 + (target - t0) * 0.08;
+      this.trim[ci] = t1;
       const muted = p[`mu${c}`] >= 0.5 || (anySolo && p[`so${c}`] < 0.5);
       const g = muted ? 0 : p[`lv${c}`];
-      const a = ((p[`pan${c}`] + 1) * Math.PI) / 4;
-      const gl = Math.cos(a) * 1.414 * g;
-      const gr = Math.sin(a) * 1.414 * g;
+      const pan = p[`pan${c}`];
+      let gl;
+      let gr;
+      if (stereo) {
+        gl = g * Math.min(1, 1 - pan);
+        gr = g * Math.min(1, 1 + pan);
+      } else {
+        const a = ((pan + 1) * Math.PI) / 4;
+        gl = Math.cos(a) * 1.414 * g;
+        gr = Math.sin(a) * 1.414 * g;
+      }
       const snd = p[`snd${c}`] * g;
       let pk = 0;
+      let x1 = d[o];
+      let y1 = d[o + 1];
+      let x2 = d[o + 2];
+      let y2 = d[o + 3];
+      const dt = (t1 - t0) / n;
       for (let i = 0; i < n; i++) {
-        const s = x[i];
-        L[i] += s * gl;
-        R[i] += s * gr;
-        S[i] += s * snd;
-        const a2 = Math.abs(s * g);
+        const k = t0 + dt * i;
+        const vl = xl[i];
+        y1 = vl - x1 + 0.99947 * y1;
+        x1 = vl;
+        let sr;
+        if (stereo) {
+          const vr = xr[i];
+          y2 = vr - x2 + 0.99947 * y2;
+          x2 = vr;
+          sr = y2 * k;
+        } else sr = y1 * k;
+        const sl = y1 * k;
+        L[i] += sl * gl;
+        R[i] += sr * gr;
+        S[i] += (sl + sr) * 0.5 * snd;
+        const a2 = Math.abs(sl * g);
         if (a2 > pk) pk = a2;
       }
-      this.lv[c - 1] = pk;
+      d[o] = x1;
+      d[o + 1] = y1;
+      d[o + 2] = x2;
+      d[o + 3] = y2;
+      this.lv[ci] = pk;
     }
     const m = p.master;
     let pk = 0;
@@ -1839,6 +2123,13 @@ function wtAmp(b, t, k) {
 
 function buildWT() {
   WT = [];
+  const S = new Float32Array(WT_SIZE);
+  const C = new Float32Array(WT_SIZE);
+  for (let i = 0; i < WT_SIZE; i++) {
+    S[i] = Math.sin((TAU * i) / WT_SIZE);
+    C[i] = Math.cos((TAU * i) / WT_SIZE);
+  }
+  const M = WT_SIZE - 1;
   for (let b = 0; b < 12; b++) {
     const frames = [];
     for (let fr = 0; fr < 8; fr++) {
@@ -1849,9 +2140,16 @@ function buildWT() {
         for (let k = 1; k <= H; k++) {
           const a = wtAmp(b, t, k);
           if (!a) continue;
-          const ph = b === 11 ? k * 2.39996 : 0;
-          const w = (TAU * k) / WT_SIZE;
-          for (let i = 0; i < WT_SIZE; i++) tab[i] += a * Math.sin(w * i + ph);
+          if (b === 11) {
+            // sin(x + ph) = sin x cos ph + cos x sin ph
+            const ph = k * 2.39996;
+            const cp = a * Math.cos(ph);
+            const sp = a * Math.sin(ph);
+            for (let i = 0; i < WT_SIZE; i++) {
+              const j = (k * i) & M;
+              tab[i] += S[j] * cp + C[j] * sp;
+            }
+          } else for (let i = 0; i < WT_SIZE; i++) tab[i] += a * S[(k * i) & M];
         }
         let pk = 1e-9;
         for (let i = 0; i < WT_SIZE; i++) pk = Math.max(pk, Math.abs(tab[i]));
@@ -1864,6 +2162,7 @@ function buildWT() {
     WT.push(frames);
   }
 }
+buildWT();
 
 class Wavetable extends Mod {
   init() {
@@ -2224,10 +2523,10 @@ class Chorus extends Mod {
 
   tap(buf, d) {
     let rp = this.w - d;
-    while (rp < 0) rp += this.size;
-    const i0 = Math.floor(rp);
+    if (rp < 0) rp += this.size;
+    const i0 = rp | 0;
     const f = rp - i0;
-    return buf[i0 % this.size] * (1 - f) + buf[(i0 + 1) % this.size] * f;
+    return buf[i0] * (1 - f) + buf[i0 + 1 >= this.size ? 0 : i0 + 1] * f;
   }
 
   process(n) {
@@ -2235,6 +2534,7 @@ class Chorus extends Mod {
     const p = this.p;
     const base = 0.012 * SR;
     const dep = 0.006 * SR * p.depth;
+    const dry = wetDry(p.mix);
     for (let i = 0; i < n; i++) {
       this.bl[this.w] = l[i];
       this.br[this.w] = r[i];
@@ -2243,13 +2543,12 @@ class Chorus extends Mod {
       let wl = 0;
       let wr = 0;
       for (let v = 0; v < 3; v++) {
-        const a = Math.sin(TAU * (this.ph + v / 3));
-        wl += this.tap(this.bl, base + dep * a);
-        wr += this.tap(this.br, base + dep * Math.sin(TAU * (this.ph + v / 3 + 0.25)));
+        wl += this.tap(this.bl, base + dep * fsin(this.ph + v / 3));
+        wr += this.tap(this.br, base + dep * fsin(this.ph + v / 3 + 0.25));
       }
-      this.w = (this.w + 1) % this.size;
-      this.out.l[i] = l[i] * (1 - 0.5 * p.mix) + (wl / 3) * p.mix;
-      this.out.r[i] = r[i] * (1 - 0.5 * p.mix) + (wr / 3) * p.mix;
+      if (++this.w >= this.size) this.w = 0;
+      this.out.l[i] = l[i] * dry + (wl / 3) * p.mix;
+      this.out.r[i] = r[i] * dry + (wr / 3) * p.mix;
     }
   }
 }
@@ -2354,6 +2653,7 @@ class Engine {
     this.capture = null;
     this.events = [];
     this.midiOut = [];
+    this.trimOut = [];
   }
 
   setRacks(list) {
@@ -2363,7 +2663,15 @@ class Engine {
 
   setRack(spec) {
     const i = this.racks.findIndex((r) => r.id === spec.id);
-    const built = this.buildRack(spec, i >= 0 ? this.racks[i] : null);
+    const old = i >= 0 ? this.racks[i] : null;
+    const built = this.buildRack(spec, old);
+    // Anti-clic : la dernière valeur de l'ancien rack s'efface en 5 ms
+    // pendant que le nouveau monte.
+    if (old && this.playing) {
+      built.xl = old.lastL;
+      built.xr = old.lastR;
+      built.xf = XF_LEN;
+    }
     if (i >= 0) this.racks[i] = built;
     else this.racks.push(built);
   }
@@ -2386,6 +2694,11 @@ class Engine {
       barMute: false,
       auto: {},
       cap: [],
+      lastL: 0,
+      lastR: 0,
+      xl: 0,
+      xr: 0,
+      xf: 0,
     };
     for (const m of spec.modules || []) {
       const C = CLASSES[m.type];
@@ -2446,6 +2759,15 @@ class Engine {
       }
     }
     for (const [id, m] of rack.mods) if (!seen.has(id)) rack.order.push(m);
+    // Séquenceurs branchés sur une horloge : division connue, recalage en lecture.
+    for (const m of rack.mods.values()) if (m.syncTo) m.clkDiv = 0;
+    for (const c of spec.cables || []) {
+      if (c[3] !== 'clk') continue;
+      const A = rack.mods.get(c[0]);
+      const B = rack.mods.get(c[2]);
+      if (B && B.syncTo) B.clkDiv = A && A.type === 'clock' ? CLK_DIV[c[1]] || 0 : 0;
+    }
+    if (this.playing) for (const m of rack.mods.values()) if (m.syncTo) m.syncTo(this.pos, this.swing);
     return rack;
   }
 
@@ -2480,6 +2802,7 @@ class Engine {
       const ps = clip.p[modId];
       for (const k in ps) {
         if (!(k in m.p)) continue;
+        if (m.type === 'mixer' && (k === 'auto' || /^tr\d$/.test(k))) continue;
         const d = m.def.params[k];
         if (glide && !d.opts && !d.bool && !d.step) list.push([m, k, m.p[k], Number(ps[k])]);
         else m.p[k] = Number(ps[k]);
@@ -2533,6 +2856,7 @@ class Engine {
       rack.busR.fill(0);
       if (!rack.on) {
         rack.peak = [0, 0];
+        rack.lastL = rack.lastR = 0;
         continue;
       }
       if (songOn) {
@@ -2575,14 +2899,24 @@ class Engine {
       }
       let pl = 0;
       let pr = 0;
+      let a = 0;
+      let b = 0;
       for (let i = 0; i < n; i++) {
-        const a = rack.busL[i] * g;
-        const b = rack.busR[i] * g;
+        a = rack.busL[i] * g;
+        b = rack.busR[i] * g;
+        if (rack.xf > 0) {
+          const t = 1 - rack.xf / XF_LEN;
+          a = a * t + rack.xl * (1 - t);
+          b = b * t + rack.xr * (1 - t);
+          rack.xf--;
+        }
         L[i] += a;
         R[i] += b;
         if (Math.abs(a) > pl) pl = Math.abs(a);
         if (Math.abs(b) > pr) pr = Math.abs(b);
       }
+      rack.lastL = a;
+      rack.lastR = b;
       rack.peak = [pl, pr];
     }
     let pl = 0;
@@ -2643,6 +2977,10 @@ class Engine {
     if (this.midiOut.length) {
       msg.midi = this.midiOut;
       this.midiOut = [];
+    }
+    if (this.trimOut.length) {
+      msg.trims = this.trimOut;
+      this.trimOut = [];
     }
     return msg;
   }
@@ -2753,6 +3091,7 @@ class MWProcessor extends AudioWorkletProcessor {
       }
     }
     if (!this.offline && ++this.count % 8 === 0) this.port.postMessage(this.eng.report());
+    if (this.offline) this.eng.trimOut.length = 0;
     if (this.offline && this.eng.events.length) {
       this.port.postMessage({ t: 'cap', ev: this.eng.events });
       this.eng.events = [];

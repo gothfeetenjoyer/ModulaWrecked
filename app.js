@@ -3,14 +3,14 @@
 // [module source, sortie, module cible, entrée]. Le son est calculé en temps réel
 // par engine/worklet.js ; l'interface lui envoie chaque changement.
 
-import { DEFS, CATS, SCALES, NOTE_NAMES, toNorm, fromNorm, defaultParams } from './engine/defs.js';
+import { DEFS, CATS, SCALES, NOTE_NAMES, toNorm, fromNorm, defaultParams } from './engine/defs.js?v=510';
 import {
   STYLES, STYLE_BY_ID, PARTS, PART_LABEL, PART_COLOR, MOD_H,
-  generateRack, addPart, removePart, variation, randomKnobs, autoLayout, newSeed,
-} from './gen.js';
-import * as decor from './decor.js';
+  generateRack, addPart, removePart, variation, randomKnobs, autoLayout, newSeed, wireDucks,
+} from './gen.js?v=510';
+import * as decor from './decor.js?v=510';
 
-const VERSION = '5.0.0';
+const VERSION = '5.1.0';
 const STORE = 'modulawrecked-v5';
 const UI_STORE = 'modulawrecked-ui';
 const MAX_RACKS = 16;
@@ -118,6 +118,7 @@ function makeRack(styleId, seed = newSeed(), keep = null) {
     cables: g.cables,
   };
   if (keep) for (const part of keep.locked) transplant(keep, r, part);
+  if (keep && keep.locked.length) wireDucks(r);
   autoLayout(r);
   colorCables(r);
   ensureArr(r);
@@ -147,22 +148,27 @@ function transplant(from, to, part) {
   };
   const newMixer = core(to, 'mixer');
   const oldMixer = core(from, 'mixer');
+  const chMap = new Map();
   for (const c of from.cables) {
     const touches = ids.has(c[0]) || ids.has(c[2]);
     if (!touches) continue;
     if (c[2] === oldMixer && ids.has(c[0])) {
-      const used = new Set(to.cables.filter((x) => x[2] === newMixer).map((x) => x[3]));
-      let ch = 0;
-      for (let i = 1; i <= 8; i++) if (!used.has(`in${i}`)) {
-        ch = i;
-        break;
+      const oc = c[3].replace(/^(in|r)/, '');
+      const kind = c[3].startsWith('in') ? 'in' : 'r';
+      let ch = chMap.get(oc) || 0;
+      if (!ch) {
+        const used = new Set(to.cables.filter((x) => x[2] === newMixer).map((x) => x[3]));
+        for (let i = 1; i <= 8; i++) if (!used.has(`in${i}`) && !used.has(`r${i}`)) {
+          ch = i;
+          break;
+        }
+        if (!ch) continue;
+        chMap.set(oc, ch);
+        const om = from.modules.find((m) => m.id === oldMixer);
+        const nm = to.modules.find((m) => m.id === newMixer);
+        for (const k of ['lv', 'pan', 'snd', 'tr']) nm.params[`${k}${ch}`] = om.params[`${k}${oc}`] ?? nm.params[`${k}${ch}`];
       }
-      if (!ch) continue;
-      to.cables.push([remap.get(c[0]), c[1], newMixer, `in${ch}`]);
-      const om = from.modules.find((m) => m.id === oldMixer);
-      const nm = to.modules.find((m) => m.id === newMixer);
-      const oc = c[3].slice(2);
-      for (const k of ['lv', 'pan', 'snd']) nm.params[`${k}${ch}`] = om.params[`${k}${oc}`];
+      to.cables.push([remap.get(c[0]), c[1], newMixer, `${kind}${ch}`]);
       continue;
     }
     const a = map(c[0]);
@@ -238,6 +244,34 @@ function engineSpec(r) {
   };
 }
 
+// À appeler de façon synchrone dans un geste (clic, touche) : iOS et Safari
+// n'autorisent le son que là. Après un « await », le geste est perdu et
+// resume() échoue en silence : c'était le son qui ne partait pas sur téléphone.
+function unlockAudio() {
+  const AC = window.AudioContext || window.webkitAudioContext;
+  if (!AC || !('audioWorklet' in AC.prototype)) return;
+  try {
+    // iPhone : jouer même quand le bouton silencieux est activé.
+    if (navigator.audioSession) navigator.audioSession.type = 'playback';
+  } catch (e) {
+    /* API absente */
+  }
+  if (!audio.ctx) {
+    audio.ctx = new AC({ latencyHint: 'interactive' });
+    audio.ctx.onstatechange = onAudioState;
+  }
+  if (audio.ctx.state !== 'running') audio.ctx.resume().catch(() => {});
+}
+
+// Son coupé par le système (appel, autre appli, écran verrouillé) pendant la lecture.
+function onAudioState() {
+  if (!audio.ctx) return;
+  if (audio.playing && audio.ctx.state !== 'running') {
+    setStatus('SON SUSPENDU', 'warn');
+    toast('Le système a suspendu le son : touchez l’écran pour le reprendre.', 5000);
+  } else if (audio.playing) setStatus('LECTURE', 'play');
+}
+
 async function ensureAudio() {
   if (audio.node) return true;
   if (audio.starting) return audio.starting;
@@ -247,8 +281,11 @@ async function ensureAudio() {
       toast('Ce navigateur ne gère pas AudioWorklet : essayez Chrome, Edge, Firefox ou Safari récents.', 6000);
       return false;
     }
-    audio.ctx = new AC({ latencyHint: 'interactive' });
-    await audio.ctx.audioWorklet.addModule('engine/worklet.js');
+    if (!audio.ctx) {
+      audio.ctx = new AC({ latencyHint: 'interactive' });
+      audio.ctx.onstatechange = onAudioState;
+    }
+    await audio.ctx.audioWorklet.addModule('engine/worklet.js?v=510');
     audio.node = new AudioWorkletNode(audio.ctx, 'mw-engine', { numberOfInputs: 0, numberOfOutputs: 1, outputChannelCount: [2] });
     audio.analyser = audio.ctx.createAnalyser();
     audio.analyser.fftSize = 1024;
@@ -271,6 +308,38 @@ function post(msg) {
   if (audio.node) audio.node.port.postMessage(msg);
 }
 
+const trimDb = (v) => (v > 0 ? `${v >= 1 ? '+' : ''}${(20 * Math.log10(v)).toFixed(1)}` : '···');
+
+// Le moteur a fini de mesurer une voie : son gain devient le réglage TRIM.
+function applyTrims(list) {
+  let changed = false;
+  for (const [rid, mid, c, v] of list) {
+    const r = session.racks.find((x) => x.id === rid);
+    const m = r && r.modules.find((x) => x.id === mid);
+    if (!m) continue;
+    m.params[`tr${c}`] = v;
+    changed = true;
+    const el = els.modules.querySelector(`[data-trim="${CSS.escape(`${mid}|${c}`)}"]`);
+    if (el) {
+      el.textContent = trimDb(v);
+      el.classList.remove('busy');
+    }
+  }
+  if (changed) persist();
+}
+
+// Remet à mesurer les voies du mélangeur (toutes, ou celles des parties non verrouillées).
+function resetTrims(r, onlyUnlocked = true) {
+  const mx = r.modules.find((m) => m.type === 'mixer' && !m.part);
+  if (!mx || !(mx.params.auto >= 0.5)) return;
+  for (let c = 1; c <= 8; c++) {
+    const src = r.cables.find((x) => x[2] === mx.id && x[3] === `in${c}`);
+    const sm = src && r.modules.find((m) => m.id === src[0]);
+    if (onlyUnlocked && sm && sm.part && r.locked.includes(sm.part)) continue;
+    mx.params[`tr${c}`] = 0;
+  }
+}
+
 function syncEngineAll() {
   post({ t: 'state', bpm: session.bpm, swing: session.swing, master: session.master, song: session.song, racks: session.racks.map(engineSpec) });
 }
@@ -282,6 +351,7 @@ function syncRack(r = rack()) {
 function onEngine(msg) {
   if (msg.t === 'tick') {
     audio.tick = msg;
+    if (msg.trims) applyTrims(msg.trims);
   } else if (msg.t === 'error') {
     console.error('moteur :', msg.msg);
     toast('Erreur du moteur : ' + String(msg.msg).split('\n')[0], 5000);
@@ -289,8 +359,15 @@ function onEngine(msg) {
 }
 
 async function play() {
+  unlockAudio();
   if (!(await ensureAudio())) return;
-  if (audio.ctx.state !== 'running') await audio.ctx.resume();
+  if (audio.ctx.state !== 'running') {
+    try {
+      await audio.ctx.resume();
+    } catch (e) {
+      /* reprise refusée : le prochain geste réessaiera */
+    }
+  }
   post({ t: 'play' });
   audio.playing = true;
   syncTransport();
@@ -305,6 +382,11 @@ function stop() {
 function togglePlay() {
   if (audio.playing) stop();
   else play();
+}
+
+// Tout premier geste : le contexte audio naît ici, et reprend s'il a été suspendu.
+function onFirstGesture() {
+  if (!audio.ctx || audio.ctx.state !== 'running') unlockAudio();
 }
 
 // ---------------------------------------------------------------------------
@@ -415,13 +497,14 @@ function paintKnob(el, d, v) {
 // Panneaux des modules
 // ---------------------------------------------------------------------------
 
-function jackHtml(m, key, label, dir) {
-  return `<button type="button" class="jk jk-${dir}" data-jack="${m.id}|${key}|${dir}" aria-label="${esc(label)} — ${dir === 'in' ? 'entrée' : 'sortie'}"><span class="jk-hole"></span><span class="jk-lab">${esc(label)}</span></button>`;
+function jackHtml(m, key, label, dir, extra = '') {
+  return `<button type="button" class="jk jk-${dir}${extra ? ` ${extra}` : ''}" data-jack="${m.id}|${key}|${dir}" aria-label="${esc(label)} — ${dir === 'in' ? 'entrée' : 'sortie'}"><span class="jk-hole"></span><span class="jk-lab">${esc(label)}</span></button>`;
 }
 
 function bayHtml(m) {
   const def = DEFS[m.type];
-  const ins = def.ins.map(([k, l]) => jackHtml(m, k, l, 'in')).join('');
+  // Mélangeur : les entrées sont dans chaque tranche.
+  const ins = def.ui === 'mixer' ? '' : def.ins.map(([k, l]) => jackHtml(m, k, l, 'in')).join('');
   const outs = def.outs.map(([k, l]) => jackHtml(m, k, l, 'out')).join('');
   return `<div class="mod-bay">${ins ? `<div class="bay-group ins">${ins}</div>` : ''}${outs ? `<div class="bay-group outs">${outs}</div>` : ''}</div>`;
 }
@@ -525,14 +608,20 @@ function mixerBody(m) {
     const part = sm && sm.part;
     const name = sm ? (part ? PART_LABEL[part] : DEFS[sm.type].title) : '—';
     const col = part ? PART_COLOR[part] : 'var(--mod-ink-2)';
+    const auto = m.params.auto >= 0.5;
+    const tr = m.params[`tr${c}`];
+    const trim = auto && sm ? `<span class="mx-trim${tr > 0 ? '' : ' busy'}" data-trim="${m.id}|${c}" title="Gain d’entrée réglé par AUTO MIX (dB)">${trimDb(tr)}</span>` : '<span class="mx-trim off"></span>';
     strips += `<div class="mx-strip${sm ? '' : ' empty'}" style="--c:${col}">
       <span class="mx-name" title="${esc(name)}"><i></i>${c} ${esc(name.slice(0, 6))}</span>
+      <span class="mx-jacks">${jackHtml(m, `in${c}`, String(c), 'in', 'mini')}${jackHtml(m, `r${c}`, 'R', 'in', 'mini')}</span>
+      ${trim}
       ${knobHtml(m, `lv${c}`, 'sm', 'dark', 'LVL')}${knobHtml(m, `pan${c}`, 'sm', 'dark', 'PAN')}${knobHtml(m, `snd${c}`, 'sm', 'dark', 'FX')}
       <span class="mx-btns"><button type="button" class="mbtn${m.params[`mu${c}`] >= 0.5 ? ' on' : ''}" data-tog="${m.id}|mu${c}">M</button><button type="button" class="mbtn solo${m.params[`so${c}`] >= 0.5 ? ' on' : ''}" data-tog="${m.id}|so${c}">S</button></span>
       <span class="mtr" data-mx="${m.id}|${c - 1}"><i></i></span>
     </div>`;
   }
-  return `<div class="mx-strips">${strips}<div class="mx-strip master">${knobHtml(m, 'master', 'md', 'orange', 'MASTER')}<span class="mtr big" data-mx="${m.id}|m"><i></i></span></div></div>`;
+  const auto = m.params.auto >= 0.5;
+  return `<div class="mx-strips">${strips}<div class="mx-strip master">${knobHtml(m, 'master', 'md', 'orange', 'MASTER')}<span class="mx-auto"><button type="button" class="mbtn${auto ? ' on' : ''}" data-tog="${m.id}|auto" title="AUTO MIX : mesure la sonie de chaque voie pendant 4 mesures et règle son gain d’entrée">AUTO</button><button type="button" class="mbtn" data-recal="${m.id}" title="Remesurer toutes les voies"${auto ? '' : ' disabled'}>↻</button></span><span class="mtr big" data-mx="${m.id}|m"><i></i></span></div></div>`;
 }
 
 function outputBody(m) {
@@ -678,10 +767,28 @@ function renderCableList() {
     : '<p class="pane-empty">Aucun câble.</p>';
 }
 
+// AUTO MIX : remet les voies à mesurer (toutes, ou seulement celles jamais mesurées).
+function recalMixer(id, all) {
+  const m = modById(id);
+  if (!m) return;
+  for (let c = 1; c <= 8; c++) {
+    if (!all && m.params[`tr${c}`] > 0) continue;
+    m.params[`tr${c}`] = 0;
+    post({ t: 'param', rack: rack().id, mod: id, key: `tr${c}`, value: 0 });
+  }
+  rerenderModule(id);
+  drawCables();
+  persist();
+  toast(audio.playing ? 'AUTO MIX : mesure des voies sur 4 mesures…' : 'AUTO MIX : les voies seront mesurées à la lecture.');
+}
+
 function addCable(a, ak, b, bk) {
   const r = rack();
   if (r.cables.some((c) => c[0] === a && c[1] === ak && c[2] === b && c[3] === bk)) return;
   pushUndo();
+  // Nouvelle source sur une voie d'un mélangeur en AUTO MIX : on la remesure.
+  const dst = r.modules.find((m) => m.id === b);
+  if (dst && dst.type === 'mixer' && dst.params.auto >= 0.5 && /^(in|r)\d$/.test(bk)) dst.params[`tr${bk.replace(/\D/g, '')}`] = 0;
   const used = new Set(r.cables.map((c) => c[4]));
   let col = r.cables.length % 8;
   for (let i = 0; i < 8; i++) if (!used.has(i)) {
@@ -689,6 +796,7 @@ function addCable(a, ak, b, bk) {
     break;
   }
   r.cables.push([a, ak, b, bk, col]);
+  if (dst && dst.type === 'mixer') rerenderModule(b);
   afterPatch();
   setInspector(`Câble ajouté : ${cableLabel(r.cables[r.cables.length - 1])}.`);
 }
@@ -931,16 +1039,80 @@ function doRandom() {
   post({ t: 'swing', v: session.swing });
   selCable = -1;
   syncRack(r);
+  pushHistory(r);
   renderAll();
   fitView();
   persist();
   toast(`${styleLabel(r.styleId)} · ${r.modules.length} modules · ${r.cables.length} câbles · ${session.bpm} BPM`);
 }
 
+// ---------------------------------------------------------------------------
+// Derniers tirages : chaque Aléatoire est gardé, on y revient en un clic.
+// ---------------------------------------------------------------------------
+
+const HIST_STORE = 'modulawrecked-hist5';
+const HIST_MAX = 16;
+let draws = loadHistory();
+
+function loadHistory() {
+  try {
+    const h = JSON.parse(localStorage.getItem(HIST_STORE) || '[]');
+    return Array.isArray(h) ? h.filter((e) => e && e.rack && Array.isArray(e.rack.modules)) : [];
+  } catch (e) {
+    return [];
+  }
+}
+
+function saveHistory() {
+  try {
+    localStorage.setItem(HIST_STORE, JSON.stringify(draws.slice(0, 10)));
+  } catch (e) {
+    /* quota : l'historique reste en mémoire */
+  }
+}
+
+function pushHistory(r) {
+  draws.unshift({ t: Date.now(), bpm: session.bpm, swing: session.swing, rack: clone(r) });
+  draws = draws.slice(0, HIST_MAX);
+  saveHistory();
+  if (ui.dock === 'bank') renderBank();
+}
+
+function restoreHistory(i) {
+  const h = draws[i];
+  if (!h) return;
+  pushUndo();
+  const old = rack();
+  const r = clone(h.rack);
+  Object.assign(r, { id: old.id, name: old.name, gain: old.gain, on: old.on, solo: old.solo });
+  sanitizeRack(r);
+  session.racks[session.active] = r;
+  session.bpm = h.bpm;
+  session.swing = h.swing;
+  if (session.song.on) ensureClips(r);
+  post({ t: 'bpm', v: session.bpm });
+  post({ t: 'swing', v: session.swing });
+  selCable = -1;
+  syncRack(r);
+  renderAll();
+  fitView();
+  persist();
+  toast(`Tirage repris : ${styleLabel(r.styleId)} · ${session.bpm} BPM.`);
+}
+
+function ago(t) {
+  const s = Math.max(0, Math.round((Date.now() - t) / 1000));
+  if (s < 60) return `il y a ${s} s`;
+  if (s < 3600) return `il y a ${Math.round(s / 60)} min`;
+  if (s < 86400) return `il y a ${Math.round(s / 3600)} h`;
+  return `il y a ${Math.round(s / 86400)} j`;
+}
+
 function doVariation() {
   pushUndo();
   const r = rack();
   variation(r, ui.amount, newSeed(), r.locked);
+  if (ui.amount >= 0.5) resetTrims(r);
   syncRack(r);
   renderRack();
   persist();
@@ -951,6 +1123,7 @@ function doKnobs() {
   pushUndo();
   const r = rack();
   randomKnobs(r, newSeed(), r.locked);
+  resetTrims(r);
   syncRack(r);
   renderRack();
   persist();
@@ -1595,6 +1768,17 @@ function onClick(e) {
     pushUndo();
     setParam(id, key, m.params[key] >= 0.5 ? 0 : 1);
     tog.classList.toggle('on', m.params[key] >= 0.5);
+    if (m.type === 'mixer' && key === 'auto') {
+      if (m.params.auto >= 0.5) recalMixer(id, false);
+      rerenderModule(id);
+      drawCables();
+    }
+    return;
+  }
+  const rc0 = t.closest('[data-recal]');
+  if (rc0) {
+    pushUndo();
+    recalMixer(rc0.dataset.recal, true);
     return;
   }
   const style = t.closest('[data-style]');
@@ -1716,6 +1900,8 @@ function onClick(e) {
     persist();
     return;
   }
+  const hi = t.closest('[data-hist]');
+  if (hi) return restoreHistory(Number(hi.dataset.hist));
   const bk = t.closest('[data-bank]');
   if (bk) return loadBank(Number(bk.dataset.bank), false);
   const bkn = t.closest('[data-bank-new]');
@@ -2210,7 +2396,7 @@ async function offlineRender(racks, opts = {}) {
   const sr = 48000;
   const [, secs] = renderSeconds();
   const ctx = new OfflineAudioContext(2, Math.round(sr * (secs + (opts.tail ?? 2.5))), sr);
-  await ctx.audioWorklet.addModule('engine/worklet.js');
+  await ctx.audioWorklet.addModule('engine/worklet.js?v=510');
   const samples = await collectSamples(racks);
   const node = new AudioWorkletNode(ctx, 'mw-engine', {
     numberOfInputs: 0, numberOfOutputs: 1, outputChannelCount: [2],
@@ -2682,7 +2868,10 @@ const BANK = [
 function renderBank() {
   const el = $('#bank');
   if (!el) return;
-  el.innerHTML = BANK.map(([name, style, , desc], i) => `<div class="bank-card"><button type="button" class="bank-main" data-bank="${i}"><b>${esc(name)}</b><small>${esc(styleLabel(style))}</small><span>${esc(desc)}</span></button><button type="button" class="bank-new" data-bank-new="${i}" title="Ouvrir dans un nouveau rack" ${session.racks.length >= MAX_RACKS ? 'disabled' : ''}>+</button></div>`).join('');
+  const cur = rack();
+  const items = draws.map((h, i) => `<button type="button" class="hist-item${h.rack.seed === cur.seed && h.rack.styleId === cur.styleId ? ' cur' : ''}" data-hist="${i}" style="--c:${PART_COLOR[h.rack.parts[0]] || 'var(--accent)'}"><b>${esc(styleLabel(h.rack.styleId))}</b><small>${h.bpm} BPM · ${esc(keyLabel(h.rack))}</small><small>${h.rack.parts.length} parties · ${esc(ago(h.t))}</small></button>`).join('');
+  const hist = `<div class="bank-hist"><h3 class="pane-title">Derniers tirages</h3><div class="hist">${items || '<p class="pane-empty">Chaque Aléatoire s’ajoute ici : revenez à un tirage précédent en un clic.</p>'}</div></div>`;
+  el.innerHTML = hist + BANK.map(([name, style, , desc], i) => `<div class="bank-card"><button type="button" class="bank-main" data-bank="${i}"><b>${esc(name)}</b><small>${esc(styleLabel(style))}</small><span>${esc(desc)}</span></button><button type="button" class="bank-new" data-bank-new="${i}" title="Ouvrir dans un nouveau rack" ${session.racks.length >= MAX_RACKS ? 'disabled' : ''}>+</button></div>`).join('');
 }
 
 function loadBank(i, asNew) {
@@ -2886,8 +3075,14 @@ function bind() {
     decor.updateRulers();
     decor.placeButtonStain();
   });
-  // Le navigateur exige un geste pour démarrer l'audio : on prépare le moteur au premier clic.
-  document.addEventListener('pointerdown', () => ensureAudio().then((ok) => ok && pushSamples()), { once: true });
+  // Le navigateur exige un geste pour démarrer l'audio : on crée et on débloque le
+  // contexte dans le geste même (iOS ne compte parfois que touchend ou click),
+  // puis on prépare le moteur.
+  for (const ev of ['pointerdown', 'touchend', 'click', 'keydown']) document.addEventListener(ev, onFirstGesture, { capture: true, passive: true });
+  document.addEventListener('pointerdown', () => {
+    unlockAudio();
+    ensureAudio().then((ok) => ok && pushSamples());
+  }, { once: true });
 }
 
 function init() {

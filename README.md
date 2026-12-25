@@ -9,6 +9,16 @@
 
 ---
 
+## Nouveautés de la v5.1
+
+- **Aléatoire qui sonne mieux** : chaque partie a sa recette (enveloppes, filtres, résonances dans des plages musicales), lignes de basse qui évitent le kick (roulante, contretemps, syncopée…), clap et caisse claire toujours sur le backbeat dans les styles structurés.
+- **AUTO MIX** : le mélangeur mesure la sonie de chaque voie (pondération K, comme les vumètres LUFS) pendant 4 mesures et règle son gain d’entrée ; kick devant, basse juste derrière, charleys et nappes en retrait.
+- **Écho et réverbération en départ/retour** : kick et basse restent secs, sidechain du kick sur la basse et les nappes, plus de bourdons dus à un LFO branché sur un VCA.
+- **Mélangeur stéréo** (prise R par voie) : nappes, unisson et chorus gardent leur largeur.
+- **Corrections** : son qui ne partait pas sur iPhone, groove décalé après un Aléatoire pendant la lecture, coupure de 0,2 s au premier wavetable, réverbération recréée à chaque changement, « toc » à chaque note des basses carrées, clic du duck, fichiers en cache mélangés après une mise à jour.
+- **2,5 à 3 fois moins de calcul** (la nappe coûtait 12 % d’un cœur à elle seule) : bien plus fluide sur téléphone.
+- **Derniers tirages** dans la Banque : revenez à un Aléatoire précédent en un clic.
+
 ## Nouveautés de la v5
 
 - **Son en temps réel** : le moteur tourne dans un AudioWorklet, chaque bouton s’entend immédiatement.
@@ -110,7 +120,7 @@ Conventions de signal : audio autour de ±1, hauteur en 1 V/octave (0 = do4), ga
 ## 10. Limites et points vérifiés
 
 - **Écoute** : niveaux réglés par mesures (crêtes, RMS, absence de NaN pour chaque module et pour des patchs générés dans tous les styles), pas validés à l’oreille au casque dans cet environnement.
-- **Performances** : un patch généré de 30 modules utilise environ 10 % d’un cœur de processeur (mesuré dans Chrome). Plusieurs gros racks en même temps peuvent saturer un téléphone ancien.
+- **Performances** : un patch généré de 30 modules utilise environ 5 à 12 % d’un cœur de processeur (mesuré dans Node et Chrome sur ordinateur). Plusieurs gros racks en même temps peuvent saturer un téléphone ancien.
 - **Navigateurs testés** : Chrome (ordinateur 1600 px et téléphone 390 px, thèmes sombre et clair). Safari, Firefox, iOS et Android réels n’ont pas été testés ici. Le MIDI matériel n’a pas été testé avec un vrai contrôleur (simulé dans les tests).
 - **Pas encore** : plugin VST3/AU, application mobile, boutique communautaire, pistes audio dans l’arrangeur.
 

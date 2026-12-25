@@ -7126,3 +7126,117 @@ body.midi-learning .kn {
 #rack {
   touch-action: pan-x pan-y;
 }
+
+/* ---- v5.1 : mélangeur stéréo, AUTO MIX, derniers tirages ---- */
+.mx-jacks {
+  display: flex;
+  gap: 1px;
+  justify-content: center;
+}
+
+.jk.mini {
+  width: 20px;
+  padding: 1px 0;
+  gap: 1px;
+}
+
+.jk.mini .jk-hole {
+  width: 13px;
+  height: 13px;
+}
+
+.jk.mini .jk-lab {
+  font-size: 6px;
+}
+
+.mx-trim {
+  font: 700 6.5px var(--mono);
+  letter-spacing: 0.02em;
+  color: var(--mod-ink-2);
+  min-height: 8px;
+  line-height: 8px;
+}
+
+.mx-trim.busy {
+  color: var(--accent);
+  animation: pulse 0.9s ease-in-out infinite;
+}
+
+.mx-auto {
+  display: flex;
+  gap: 2px;
+  margin: 2px 0;
+}
+
+.mx-auto .mbtn {
+  font-size: 7.5px;
+  padding: 1px 4px;
+}
+
+.mx-auto .mbtn.on {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}
+
+.mx-auto .mbtn:disabled {
+  opacity: 0.35;
+}
+
+.bank-hist {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.hist {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  padding-bottom: 4px;
+  scrollbar-width: thin;
+}
+
+.hist .pane-empty {
+  margin: 0;
+}
+
+.hist-item {
+  flex: none;
+  width: 150px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 6px 8px 7px;
+  border: 1px solid var(--line-2);
+  border-left: 3px solid var(--c);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.hist-item b {
+  font: 700 11px var(--display, inherit);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.hist-item small {
+  font: 9px var(--mono);
+  opacity: 0.7;
+}
+
+.hist-item:hover,
+.hist-item:focus-visible {
+  border-color: var(--accent);
+  border-left-color: var(--c);
+}
+
+.hist-item.cur {
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+}
