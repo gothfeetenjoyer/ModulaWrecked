@@ -1203,7 +1203,10 @@ function closeBrowser() {
 function setDock(tab) {
   ui.dock = tab;
   for (const b of $$('.dock-tab')) b.setAttribute('aria-selected', String(b.dataset.tab === tab));
-  for (const p of $$('.pane')) p.classList.toggle('active', p.dataset.pane === tab);
+  for (const p of $$('.pane')) {
+    p.classList.toggle('active', p.dataset.pane === tab);
+    p.hidden = p.dataset.pane !== tab;
+  }
   els.dock.classList.toggle('collapsed', !ui.dockOpen);
   if (tab === 'arrange') renderArrange();
   else if (tab === 'bank') renderBank();
